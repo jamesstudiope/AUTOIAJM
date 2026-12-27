@@ -1,30 +1,18 @@
-Name: Build AUTOIAJM APK
-
-
-
+name: Build AUTOIAJM APK
 on:
-
-push:
-
-branches: [ "main" ]
+ push:
+  branches: [ "main" ]
 
 workflow_dispatch:
-
-
-
 jobs:
 
 build:
-
 runs-on: ubuntu-latest
 
 steps:
 
 name: Checkout repository
 uses: actions/checkout@v4
-
-
-
 name: Set up JDK 17
 uses: actions/setup-java@v4
 
