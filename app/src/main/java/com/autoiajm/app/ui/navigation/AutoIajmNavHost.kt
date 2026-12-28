@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.autoiajm.app.ui.screens.HomeScreen
+import com.autoiajm.app.ui.screens.SettingsScreen
 import com.autoiajm.app.ui.screens.ModulePlaceholderScreen
 
 @Composable
@@ -18,7 +19,7 @@ fun AutoIajmNavHost() {
         composable("vision") { ModulePlaceholderScreen("Visión de Pantalla (MediaProjection)") { navController.popBackStack() } }
         composable("automation") { ModulePlaceholderScreen("Automatización (AccessibilityService)") { navController.popBackStack() } }
         composable("memory") { ModulePlaceholderScreen("Memoria Inteligente (Room DB)") { navController.popBackStack() } }
-        composable("voice") { ModulePlaceholderScreen("Conversación por Voz (STT / TTS)") { navController.popBackStack() } }
-        composable("settings") { ModulePlaceholderScreen("Configuración y Permisos") { navController.popBackStack() } }
+        composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }) }
+        
     }
 }
