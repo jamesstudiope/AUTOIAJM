@@ -15,6 +15,9 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import com.autoiajm.app.MainActivity
 import java.text.Normalizer
@@ -38,6 +41,7 @@ class VoiceWakeService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        activo = true
         startForegroundWithMicType(buildNotification())
         mainHandler.post { initAndStartRecognizer() }
     }
@@ -245,6 +249,7 @@ class VoiceWakeService : Service() {
 
     override fun onDestroy() {
         isDestroyed = true
+        activo = false
         isPausedByChat = true
         mainHandler.removeCallbacksAndMessages(null)
         releaseRecognizer()
@@ -254,6 +259,10 @@ class VoiceWakeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        /** Si el servicio está encendido. Las pantallas lo muestran. */
+        var activo by mutableStateOf(false)
+            private set
+
         private const val CHANNEL_ID = "autoiajm_voice_wake_channel"
         private const val NOTIFICATION_ID = 4041
         private const val COOLDOWN_MS = 3500L

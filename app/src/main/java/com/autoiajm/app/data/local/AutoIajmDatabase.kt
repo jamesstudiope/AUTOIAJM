@@ -1,5 +1,6 @@
 package com.autoiajm.app.data.local
 
+import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
@@ -16,6 +17,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memories ORDER BY timestamp DESC")
     fun getAllMemories(): Flow<List<MemoryEntity>>
 
+    @Query("SELECT * FROM memories ORDER BY timestamp DESC LIMIT :cuantas")
+    suspend fun ultimas(cuantas: Int): List<MemoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMemory(memory: MemoryEntity)
 
@@ -26,4 +30,15 @@ interface MemoryDao {
 @Database(entities = [MemoryEntity::class], version = 1, exportSchema = false)
 abstract class AutoIajmDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
+
+    companion object {
+        @Volatile
+        private var unica: AutoIajmDatabase? = null
+
+        fun abrir(context: Context): AutoIajmDatabase = unica ?: synchronized(this) {
+            unica ?: Room.databaseBuilder(
+                context.applicationContext, AutoIajmDatabase::class.java, "autoiajm.db"
+            ).build().also { unica = it }
+        }
+    }
 }

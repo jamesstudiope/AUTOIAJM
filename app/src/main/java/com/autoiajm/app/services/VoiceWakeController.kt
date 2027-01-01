@@ -1,17 +1,13 @@
 package com.autoiajm.app.services
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 object VoiceWakeController {
-    const val REQ_MIC_AND_NOTIF = 4042
-
     fun hasRequiredPermissions(context: Context): Boolean {
         val hasMic = ContextCompat.checkSelfPermission(
             context,
@@ -29,14 +25,6 @@ object VoiceWakeController {
         return hasMic && hasNotif
     }
 
-    fun requestPermissions(activity: Activity) {
-        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        ActivityCompat.requestPermissions(activity, perms.toTypedArray(), REQ_MIC_AND_NOTIF)
-    }
-
     fun start(context: Context) {
         val intent = Intent(context, VoiceWakeService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -50,24 +38,25 @@ object VoiceWakeController {
         context.stopService(Intent(context, VoiceWakeService::class.java))
     }
 
-    fun onToggleWakeWord(activity: Activity, enable: Boolean, onStateChange: (Boolean) -> Unit) {
-        if (!enable) {
-            stop(activity)
-            onStateChange(false)
-            return
-        }
+    /** Devuelve si empezó a escuchar. */
+    fun encender(context: Context): Boolean = try {
+        start(context)
+        true
+    } catch (_: RuntimeException) { // Android puede negarlo, por ejemplo si la app ya no está delante.
+        false
+    }
 
-        if (!hasRequiredPermissions(activity)) {
-            requestPermissions(activity)
-            onStateChange(false)
-            return
-        }
+    /** Suelta el micrófono para que lo use el chat. */
+    fun pausar(context: Context) = avisar(context, VoiceWakeService.ACTION_PAUSE_MIC)
 
+    fun reanudar(context: Context) = avisar(context, VoiceWakeService.ACTION_RESUME_MIC)
+
+    private fun avisar(context: Context, orden: String) {
+        if (!VoiceWakeService.activo) return
         try {
-            start(activity)
-            onStateChange(true)
-        } catch (_: Exception) {
-            onStateChange(false)
+            context.startService(Intent(context, VoiceWakeService::class.java).setAction(orden))
+        } catch (_: IllegalStateException) {
+            // La app ya no está delante: el servicio sigue como estaba.
         }
     }
 }

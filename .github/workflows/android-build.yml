@@ -1,39 +1,84 @@
 name: Build AUTOIAJM APK
 
+# En main: compila, firma y publica autoiajm.apk en Releases.
+# En las demás ramas: compila y prueba en un celular simulado, sin publicar.
 on:
   push:
-    branches: ["main"]
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+env:
+  NUMERO_VERSION: ${{ github.run_number }}
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # Para crear la versión en Releases.
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LLAVE_ARCHIVO: ${{ github.workspace }}/../llave.p12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: "17"
-          distribution: "temurin"
-          cache: "gradle"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: AUTOIAJM-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          gradle-version: "8.9"
+      - name: Preparar la llave de firma
+        run: bash firma/llave.sh
+      - name: Compilar
+        run: gradle assembleRelease
+      - name: Publicar en Releases
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk autoiajm.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs autoiajm.apk
+          gh release create "v1.$NUMERO_VERSION" autoiajm.apk --latest --target "$GITHUB_SHA" \
+            --title "AUTOIAJM 1.$NUMERO_VERSION" \
+            --notes "Descarga **autoiajm.apk** en tu celular y ábrelo para instalarlo."
+
+  probar:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compilar
+        run: gradle assembleRelease assembleDebug -Pgemini=http://10.0.2.2:9000
+      - name: Permitir el celular simulado
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: pip install pillow
+      - name: Probar en Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          FOTOS_EN_REGISTRO: 1
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
+          script: python3 pruebas/probar.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pantallas
+          path: pruebas/pantallas
