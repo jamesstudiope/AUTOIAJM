@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.autoiajm.app.services.VoiceWakeController
+import com.autoiajm.app.services.VoiceWakeService
 import com.autoiajm.app.ui.navigation.AutoIajmNavHost
 import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.AutoIajmTheme
@@ -35,14 +37,26 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Android no deja encender el micrófono en segundo plano: se retoma al abrir la app.
+        if (app.preferences.wakeEnabled && VoiceWakeController.hasMicPermission(this)) {
+            VoiceWakeController.start(this)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Sin la palabra clave activa, la app no usa el micrófono cuando no se ve.
+        if (!VoiceWakeService.running.value && !isChangingConfigurations) app.conversation.stop()
+    }
+
     private fun handleIntent(intent: Intent?) {
         val route = intent?.getStringExtra(EXTRA_ROUTE)?.takeIf { it in Routes.all } ?: return
-        if (intent.getBooleanExtra(EXTRA_WAKE_WORD, false)) app.wakeRequested.value = true
         app.pendingRoute.value = route
     }
 
     companion object {
         const val EXTRA_ROUTE = "route"
-        const val EXTRA_WAKE_WORD = "wake_word_triggered"
     }
 }

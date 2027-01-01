@@ -40,9 +40,12 @@ fun AutoIajmNavHost() {
     val pendingRoute by app.pendingRoute.collectAsState()
 
     // Siempre queda Inicio debajo, sin acumular pantallas repetidas.
-    fun open(route: String) = navController.navigate(route) {
-        popUpTo(Routes.HOME)
-        launchSingleTop = true
+    fun open(route: String) {
+        if (navController.currentDestination?.route == route) return
+        navController.navigate(route) {
+            popUpTo(Routes.HOME)
+            launchSingleTop = true
+        }
     }
     fun back() {
         navController.popBackStack(Routes.HOME, inclusive = false)

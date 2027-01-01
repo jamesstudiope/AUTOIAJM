@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +28,7 @@ import com.autoiajm.app.services.AutoIajmAccessibilityService
 import com.autoiajm.app.services.VoiceWakeService
 import com.autoiajm.app.ui.ChatViewModel
 import com.autoiajm.app.ui.components.ChatPanel
+import com.autoiajm.app.ui.components.RobotFace
 import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.*
 
@@ -39,7 +38,8 @@ fun HomeScreen(
     chat: ChatViewModel,
     onNavigate: (String) -> Unit
 ) {
-    val apiKey by LocalContext.current.app.preferences.apiKey.collectAsState()
+    val app = LocalContext.current.app
+    val apiKey by app.preferences.apiKey.collectAsState()
     val accessibility by AutoIajmAccessibilityService.instance.collectAsState()
     val wakeRunning by VoiceWakeService.running.collectAsState()
 
@@ -55,7 +55,10 @@ fun HomeScreen(
         ) {
             // Con el teclado abierto, el espacio es para la conversación.
             if (!WindowInsets.isImeVisible) {
-                RobotGreetingHeader()
+                RobotGreetingHeader(onTalk = {
+                    app.talkRequested.value = true
+                    onNavigate(Routes.VOICE)
+                })
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -138,7 +141,7 @@ private fun SideNavRail(onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun RobotGreetingHeader() {
+private fun RobotGreetingHeader(onTalk: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -147,24 +150,16 @@ private fun RobotGreetingHeader() {
                 Brush.linearGradient(listOf(Color(0xFF0B1E4D), Color(0xFF140D33)))
             )
             .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+            .clickable(onClickLabel = "Conversar", onClick = onTalk)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .shadow(16.dp, CircleShape, ambientColor = NeonCyan, spotColor = NeonCyan)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(NeonCyan, ElectricBlue, DeepVoidBlack))),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.SmartToy, contentDescription = "Robot AUTOIAJM", tint = Color.White, modifier = Modifier.size(38.dp))
-        }
+        RobotFace(size = 64.dp)
         Spacer(modifier = Modifier.width(14.dp))
         Column {
             Text("¡Hola! 👋", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(
-                "Soy AUTOIAJM, tu asistente inteligente. ¿En qué puedo ayudarte hoy?",
+                "Soy AUTOIAJM, tu asistente. Tócame y conversamos.",
                 color = TextSecondary,
                 fontSize = 12.sp
             )

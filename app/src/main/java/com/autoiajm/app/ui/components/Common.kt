@@ -5,17 +5,30 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.autoiajm.app.ui.theme.*
@@ -60,6 +73,37 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content
     )
+}
+
+/** El robot. Late mientras [active], con el color de lo que está haciendo. */
+@Composable
+fun RobotFace(size: Dp, modifier: Modifier = Modifier, glow: Color = NeonCyan, active: Boolean = false) {
+    val scale = if (active) {
+        rememberInfiniteTransition(label = "robot").animateFloat(
+            initialValue = 1f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+            label = "latido"
+        ).value
+    } else {
+        1f
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .scale(scale)
+            .shadow(16.dp, CircleShape, ambientColor = glow, spotColor = glow)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(glow, ElectricBlue, DeepVoidBlack))),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Default.SmartToy,
+            contentDescription = "Robot AUTOIAJM",
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.6f)
+        )
+    }
 }
 
 @Composable

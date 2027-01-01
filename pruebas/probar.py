@@ -25,6 +25,11 @@ def shell(orden):
 
 def foto(nombre):
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", texto=False))
+    import base64, io  # TEMPORAL
+    from PIL import Image
+    im = Image.open(FOTOS / f"{nombre}.png").convert("RGB"); im.thumbnail((460, 1000))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=70)
+    print("FOTO", nombre, base64.b64encode(b.getvalue()).decode(), flush=True)
 
 
 def pantalla():
@@ -62,6 +67,7 @@ def esperar(que, condicion, segundos=25):
     print("DELANTE", delante())
     print("SE VE", [v[:3] for v in pantalla() if any(v[:3])])
     print(shell("logcat -d -b crash -t 80"))
+    print(shell("logcat -d -t 4000 | grep -iE 'autoiajm|speech|tts|BackgroundActivity' | tail -60"))
     sys.exit(f"FALLÓ: {que}")
 
 
@@ -91,157 +97,164 @@ def volver():
     time.sleep(1)
 
 
+def quitar_teclado():
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        shell("input keyevent BACK")
+        time.sleep(1)
+
+
 def enviar(texto):
     escribir(texto)
     tocar("Enviar")
+    quitar_teclado()
+
+
+def decir(frase):
+    """Le habla al celular y espera a que lo oiga."""
+    gemini_de_mentira.frases.put(frase)
+    esperar(f"oye «{frase}»", gemini_de_mentira.frases.empty, 40)
+
+
+def conversar(frase, pregunta=None):
+    """Dice algo y comprueba que le llegue a Gemini, sin tocar la pantalla."""
+    decir(frase)
+    esperar("se lo pregunta a Gemini", lambda: (pregunta or frase) in gemini_de_mentira.preguntas, 15)
 
 
 def probar():
     print(adb("install", "-r", str(APK)))
     shell("settings put system font_scale 1.3")  # Mucha gente usa la letra grande.
+    shell(f"settings put secure voice_recognition_service {APP}/.EscuchaDeMentira")
     shell(f"am start -n {APP}/.MainActivity")
-    se_ve("Falta tu clave de Gemini", segundos=40)
+    se_ve("Abrir Ajustes", segundos=40)
     foto("01-inicio")
 
     # Ajustes: una clave mala se explica y una buena funciona.
-    tocar("Falta tu clave de Gemini")
+    tocar("Abrir Ajustes")
     escribir("mala")
-    shell("input keyevent BACK")
+    quitar_teclado()
     tocar("Guardar y probar")
-    se_ve("no aceptó tu clave", exacto=False)
-    tocar("Ver clave")
+    se_ve("rechazó la clave", exacto=False)
     escribir("x")
     shell("input keyevent MOVE_END; for i in 1 2 3 4 5 6 7 8; do input keyevent DEL; done")
     shell(f"input text {gemini_de_mentira.CLAVE}")
-    shell("input keyevent BACK")
+    quitar_teclado()
     tocar("Guardar y probar")
-    se_ve("¡Funciona! Ya puedes usar todo.")
+    se_ve("Gemini responde correctamente", exacto=False)
     foto("02-ajustes")
     tocar("Volver")
 
-    # Inicio: el chat responde ahí mismo.
-    enviar("hola")
-    foto("03-teclado")
-    shell("input keyevent BACK")
-    se_ve("Hola, soy la respuesta.")
-    enviar("recuerda mi color")
-    se_ve("Lo recordaré.")
-    enviar("de que color")
-    se_ve("Tu color es azul.")
-    shell("input keyevent BACK")
-    time.sleep(1)
-    foto("04-chat")
-
-    # Memoria: está lo que se pidió recordar; se agrega y se borra.
+    # Memoria y chat.
     tocar("Memoria")
-    se_ve("Color favorito")
-    tocar("Agregar recuerdo")
     escribir("Perro")
     escribir("Se llama Toby", casilla=1)
-    foto("05-memoria-nueva")
+    quitar_teclado()
     tocar("Guardar")
     se_ve("Se llama Toby")
-    if not buscar("Inicio"):  # El teclado quedó abierto y tapa el menú.
-        shell("input keyevent BACK")
-    foto("06-memoria")
-    tocar("Borrar recuerdo")
-    tocar("Borrar")
-    esperar("se borró uno", lambda: sum(v[1] == "Borrar recuerdo" for v in pantalla()) == 1)
+    foto("03-memoria")
+    tocar("Volver")
+    enviar("hola")
+    se_ve("Hola, soy la respuesta.")
+    enviar("mi perro")
+    se_ve("Tu perro es Toby.")
+    foto("04-chat")
 
-    # Auto: hace cosas fuera de la app.
-    tocar("Auto")
-    foto("07-auto")
-    tocar("Pon una alarma a las 7 de la mañana")
-    tocar("Enviar")
-    esperar("se abre el reloj", lambda: "deskclock" in delante())
-    time.sleep(2)
-    foto("08-reloj")
-    se_ve(r"7:30", exacto=False)
-    volver()
-    enviar("abre los ajustes")
-    esperar("se abren los ajustes", lambda: "com.android.settings" in delante())
-    volver()
-    enviar("la app inventada")
-    se_ve("No encontré la app", exacto=False)
-    shell("input keyevent BACK")
-    time.sleep(1)
-    foto("09-auto-hecho")
-
-    # Visión: una foto de la cámara.
-    tocar("Visión")
-    foto("10-vision")
-    tocar("Cámara")
-    esperar("se abre la cámara", lambda: "camera" in delante().lower())
-    for _ in range(4):  # Permisos y bienvenida de la cámara, si salen.
-        time.sleep(2)
-        aviso = buscar(r"^(while using the app|next|allow|got it|ok)$", exacto=False)
-        if not aviso:
-            break
-        shell(f"input tap {(aviso[0] + aviso[2]) // 2} {(aviso[1] + aviso[3]) // 2}")
-    foto("11-camara")
-    tocar("shutter", exacto=False)
-    time.sleep(3)
-    tocar(r"done", exacto=False)
-    se_ve("Imagen elegida")
-    tocar("¿Qué es esto?")
-    se_ve("Veo una imagen de prueba.", segundos=30)
-    foto("12-vision-respuesta")
-    tocar("Galería")
-    esperar("se abre la galería", lambda: APP + "/" not in delante())
-    shell("input keyevent BACK")
-
-    # Voz: se abre, y la palabra clave lleva a ella.
-    esperar("se vuelve a la app", lambda: APP in delante(), 10)
-    tocar("Voz")
-    foto("13-voz")
-    tocar("Hablar")
-    time.sleep(3)
-    foto("14-escuchando")
-    print("AL HABLAR", delante(), [v[0] for v in pantalla() if v[0]])
-    volver()
-    esperar("la app sigue viva", lambda: shell(f"pidof {APP}").strip())
-    tocar("Inicio")
-    shell("input keyevent HOME")
-    shell(f"am start -n {APP}/.MainActivity --ez wake_word_triggered true")
-    time.sleep(3)
-    volver()
-    se_ve("Activar diciendo «Oye James»")
+    # Charla por voz: se toca el robot una vez y después solo se habla.
     shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
     shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
-    shell(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
-    x1, y1, x2, y2 = se_ve("Activar diciendo «Oye James»")
-    shell(f"input swipe 500 {y1} 500 {y1 - 500} 300")
-    x1, y1, x2, y2 = se_ve("Activar diciendo «Oye James»")
-    ancho = int(re.findall(r"(\d+)x", shell("wm size"))[-1])
-    interruptores = [v[4] for v in pantalla() if v[4][0] > ancho * 0.6 and v[4][1] >= y1 - 120 and v[4][3] - v[4][1] < 200]
-    zona = interruptores[0] if interruptores else [int(ancho * 0.85), y1, int(ancho * 0.9), y2 + 60]
-    shell(f"input tap {(zona[0] + zona[2]) // 2} {(zona[1] + zona[3]) // 2}")
-    time.sleep(2)
-    foto("15-palabra-clave")
-    assert "VoiceWakeService" in shell(f"dumpsys activity services {APP}"), "la escucha debe quedar encendida"
-    esperar("la app sigue viva con la escucha", lambda: shell(f"pidof {APP}").strip())
+    tocar("Robot AUTOIAJM")
+    se_ve("Terminar")
+    conversar("hoy comí ceviche")
+    foto("05-charla")
+    conversar("estaba muy rico")
+    antes = len(gemini_de_mentira.preguntas)
+    decir("repite")
+    conversar("gracias")
+    assert len(gemini_de_mentira.preguntas) == antes + 1, "«repite» no debe ir a Gemini"
+    decir("adiós")
+    se_ve("Toca y conversamos")
+    foto("06-voz")
 
-    # Optimizar.
-    shell(f"am force-stop {APP}")
-    shell(f"am start -n {APP}/.MainActivity")
-    tocar("Optimizar")
-    se_ve("Batería")
-    se_ve("Espacio")
-    foto("16-optimizar")
-    tocar("Liberar espacio")
-    esperar("se abre el almacenamiento", lambda: APP + "/" not in delante())
-    shell("input keyevent BACK")
-    time.sleep(1)
+    # Si nadie contesta, se despide sola.
+    tocar("Conversar")
+    se_ve("Toca y conversamos", segundos=90)
+
+    # Palabra clave, con la app fuera de la vista y sin permiso para mostrarse encima.
+    x1, y1, x2, y2 = se_ve("Activar palabra clave")
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(2)
+    foto("07-palabra-clave")
+    shell("input keyevent HOME")
+    decir("esto no es contigo")
+    conversar("Oye James, qué tal tu día", "qué tal tu día")
+    conversar("cuéntame más")
+    foto("08-fuera-de-la-app")
+    decir("adiós")
+    time.sleep(6)
+    decir("esto tampoco")
+    time.sleep(3)
+    decir("hola james")
+    conversar("aquí estoy de nuevo")
+    for ajeno in ("esto no es contigo", "esto tampoco"):
+        assert ajeno not in gemini_de_mentira.preguntas, "sin palabra clave no debe responder"
+    decir("adiós")
+    time.sleep(6)
+
+    # Con permiso para mostrarse encima, además abre la pantalla.
+    shell(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
+    shell("input keyevent HOME")
+    time.sleep(2)
+    conversar("oye james ábrete", "ábrete")
+    esperar("la palabra clave abre la app", lambda: APP in delante(), 10)
+    se_ve("Terminar")
+    decir("eso es todo")
+    se_ve("Toca y conversamos")
+
+    # Visión: captura la pantalla y pregunta por ella.
+    tocar("Volver")
+    tocar("Visión")
+    tocar("Capturar pantalla")
+    for _ in range(3):  # El permiso de Android cambia según la versión.
+        aviso = buscar(r"^(start now|start|next|share screen)$", exacto=False)
+        if not aviso:
+            break
+        foto("09-permiso")
+        shell(f"input tap {(aviso[0] + aviso[2]) // 2} {(aviso[1] + aviso[3]) // 2}")
+        time.sleep(2)
+    se_ve("Captura de pantalla", segundos=40)
+    tocar("Analizar")
+    se_ve("Veo una imagen de prueba.")
+    foto("10-vision")
+    tocar("Volver")
+
+    # Auto: abre otra app con el servicio de accesibilidad.
+    shell(f"settings put secure enabled_accessibility_services {APP}/{APP}.services.AutoIajmAccessibilityService")
+    shell("settings put secure accessibility_enabled 1")
+    tocar("Auto")
+    escribir("abre los ajustes")
+    quitar_teclado()
+    tocar("Preparar pasos")
+    x1, y1, x2, y2 = se_ve("Ejecutar")
+    # Leer la pantalla apaga un momento la accesibilidad y sale un aviso que empuja todo hacia abajo.
+    vistas = pantalla()
+    aviso = next((v[4][1] for v in vistas if v[0] == "Activa el servicio de accesibilidad"), None)
+    casilla = next(v[4][1] for v in vistas if v[3].endswith("EditText"))
+    sobra = casilla - aviso if aviso else 0
+    time.sleep(6)
+    foto("11-auto")
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2 - sobra}")
+    esperar("Auto abre los ajustes", lambda: "com.android.settings" in delante())
+    time.sleep(4)
+    volver()
+    se_ve("Tarea completada.")
     tocar("Volver")
 
     # Sin Gemini: se explica, no se cierra.
     servidor.shutdown()
     servidor.server_close()
     enviar("hola otra vez")
-    se_ve("La conexión falló", exacto=False)
-    shell("input keyevent BACK")
-    time.sleep(1)
-    foto("17-sin-conexion")
+    se_ve("No se pudo conectar con Gemini", exacto=False)
+    foto("12-sin-conexion")
     assert "FATAL" not in shell("logcat -d -b crash"), shell("logcat -d -b crash")[-3000:]
     print("TODO BIEN")
 

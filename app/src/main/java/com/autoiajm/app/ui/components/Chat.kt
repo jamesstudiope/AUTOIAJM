@@ -105,7 +105,8 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
 /** [onSend] devuelve true si el mensaje se ha aceptado. */
 @Composable
 private fun ChatInputBar(sending: Boolean, onSend: (String) -> Boolean) {
-    val speech = LocalContext.current.app.speech
+    val app = LocalContext.current.app
+    val speech = app.speech
     val speechState by speech.state.collectAsState()
     val listening = speechState.phase == SpeechController.Phase.LISTENING
     var text by rememberSaveable { mutableStateOf("") }
@@ -125,6 +126,7 @@ private fun ChatInputBar(sending: Boolean, onSend: (String) -> Boolean) {
     val startDictation = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO) { granted ->
         if (granted) {
             dictationError = null
+            app.conversation.stop()
             speech.listen { text = listOf(text.trim(), it).filter(String::isNotEmpty).joinToString(" ") }
             dictating = speech.state.value.phase == SpeechController.Phase.LISTENING
             if (!dictating) dictationError = speech.state.value.error
