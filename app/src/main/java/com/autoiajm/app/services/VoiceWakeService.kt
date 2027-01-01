@@ -12,12 +12,20 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.autoiajm.app.MainActivity
-import java.text.Normalizer
+import com.autoiajm.app.R
+import com.autoiajm.app.app
+import com.autoiajm.app.automation.normalizeText
+import com.autoiajm.app.speech.SpeechController
+import com.autoiajm.app.ui.navigation.Routes
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class VoiceWakeService : Service() {
 
@@ -28,53 +36,50 @@ class VoiceWakeService : Service() {
     private var isDestroyed = false
     private var lastTriggerTimeMs = 0L
 
-    private val wakeKeywords = listOf(
-        "autoiajm",
-        "auto iajm",
-        "oye james",
-        "hola auto"
-    )
-
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForegroundWithMicType(buildNotification())
+        if (!startForegroundWithMicType(buildNotification())) {
+            stopSelf()
+            return
+        }
+        instance = this
+        _running.value = true
         mainHandler.post { initAndStartRecognizer() }
     }
 
+    // Android no permite reiniciar un servicio de micrófono desde segundo plano.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PAUSE_MIC -> {
-                isPausedByChat = true
-                mainHandler.removeCallbacksAndMessages(null)
-                releaseRecognizer()
-                return START_STICKY
-            }
-            ACTION_RESUME_MIC -> {
-                isPausedByChat = false
-                if (!isDestroyed) {
-                    mainHandler.post { initAndStartRecognizer() }
-                }
-                return START_STICKY
-            }
-        }
-
-        if (!isPausedByChat && !isListening && !isDestroyed) {
-            mainHandler.post { initAndStartRecognizer() }
-        }
-        return START_STICKY
+        if (intent?.action == ACTION_STOP) stopSelf()
+        return START_NOT_STICKY
     }
 
-    private fun startForegroundWithMicType(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
+    /** Libera el micrófono mientras la app escucha o habla. */
+    private fun pauseMic() {
+        isPausedByChat = true
+        mainHandler.removeCallbacksAndMessages(null)
+        releaseRecognizer()
+    }
+
+    private fun resumeMic() {
+        if (isDestroyed || !isPausedByChat) return
+        isPausedByChat = false
+        scheduleRestart(delayMs = 800L)
+    }
+
+    private fun startForegroundWithMicType(notification: Notification): Boolean = try {
+        // En Android 10 todavía no existe el tipo «micrófono» y no debe indicarse.
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            0
         }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        true
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
     }
 
     private fun initAndStartRecognizer() {
@@ -99,7 +104,7 @@ class VoiceWakeService : Service() {
                 val transcript = matches.firstOrNull().orEmpty()
 
                 if (containsWakeWord(transcript)) {
-                    triggerWakeWordOnce(transcript)
+                    triggerWakeWordOnce()
                 } else {
                     scheduleRestart(delayMs = 450L)
                 }
@@ -135,7 +140,7 @@ class VoiceWakeService : Service() {
                     ?.firstOrNull()
                     .orEmpty()
                 if (containsWakeWord(partial)) {
-                    triggerWakeWordOnce(partial)
+                    triggerWakeWordOnce()
                 }
             }
 
@@ -146,23 +151,48 @@ class VoiceWakeService : Service() {
         startListeningCycle()
     }
 
-    private fun triggerWakeWordOnce(transcript: String) {
+    private fun triggerWakeWordOnce() {
         val now = System.currentTimeMillis()
-        if (now - lastTriggerTimeMs < COOLDOWN_MS) return
+        if (now - lastTriggerTimeMs < COOLDOWN_MS) {
+            scheduleRestart(delayMs = COOLDOWN_MS)
+            return
+        }
         lastTriggerTimeMs = now
 
-        // Pausa el micrófono del servicio para no chocar con el chat al abrir MainActivity
-        isPausedByChat = true
-        mainHandler.removeCallbacksAndMessages(null)
-        releaseRecognizer()
+        // Libera el micrófono para que la pantalla de voz pueda escuchar la orden.
+        pauseMic()
 
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra("wake_word_triggered", true)
-            putExtra("transcript", transcript)
+        if (Settings.canDrawOverlays(this)) {
+            startActivity(openVoiceIntent())
+        } else {
+            // Sin permiso de superposición, Android no deja abrir la app desde segundo plano.
+            getSystemService(NotificationManager::class.java).notify(
+                WAKE_NOTIFICATION_ID,
+                NotificationCompat.Builder(this, WAKE_CHANNEL_ID)
+                    .setContentTitle("Te escucho")
+                    .setContentText("Toca para hablar con AUTOIAJM")
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(
+                        PendingIntent.getActivity(
+                            this, REQUEST_WAKE, openVoiceIntent(),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                        )
+                    )
+                    .build()
+            )
         }
-        startActivity(openIntent)
+        // Si la app no llega a usar el micrófono, vuelve a esperar la palabra clave.
+        mainHandler.postDelayed({
+            if (application.app.speech.state.value.phase == SpeechController.Phase.IDLE) resumeMic()
+        }, RESUME_FALLBACK_MS)
     }
+
+    private fun openVoiceIntent() = Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        .putExtra(MainActivity.EXTRA_ROUTE, Routes.VOICE)
+        .putExtra(MainActivity.EXTRA_WAKE_WORD, true)
 
     private fun startListeningCycle() {
         if (isDestroyed || isPausedByChat || isListening) return
@@ -193,14 +223,8 @@ class VoiceWakeService : Service() {
     }
 
     private fun containsWakeWord(text: String): Boolean {
-        val clean = normalize(text)
-        return wakeKeywords.any { clean.contains(normalize(it)) }
-    }
-
-    private fun normalize(input: String): String {
-        val noAccents = Normalizer.normalize(input.lowercase(), Normalizer.Form.NFD)
-            .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
-        return noAccents.replace("\\s+".toRegex(), " ").trim()
+        val clean = normalizeText(text)
+        return WAKE_KEYWORDS.any { clean.contains(it) }
     }
 
     private fun releaseRecognizer() {
@@ -216,15 +240,12 @@ class VoiceWakeService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Escucha por voz AUTOIAJM",
-                NotificationManager.IMPORTANCE_LOW
+        getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_ID, "Escucha por voz", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(WAKE_CHANNEL_ID, "Palabra clave detectada", NotificationManager.IMPORTANCE_HIGH)
             )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -236,18 +257,28 @@ class VoiceWakeService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("AUTOIAJM escuchando")
-            .setContentText("Di una palabra clave para activar el asistente")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentText("Di «Oye James» u «Hola auto»")
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .addAction(
+                0,
+                "Detener",
+                PendingIntent.getService(
+                    this,
+                    REQUEST_STOP,
+                    Intent(this, VoiceWakeService::class.java).setAction(ACTION_STOP),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .build()
     }
 
     override fun onDestroy() {
         isDestroyed = true
-        isPausedByChat = true
-        mainHandler.removeCallbacksAndMessages(null)
-        releaseRecognizer()
+        pauseMic()
+        if (instance === this) instance = null
+        _running.value = false
         super.onDestroy()
     }
 
@@ -258,7 +289,28 @@ class VoiceWakeService : Service() {
         private const val NOTIFICATION_ID = 4041
         private const val COOLDOWN_MS = 3500L
 
-        const val ACTION_PAUSE_MIC = "com.autoiajm.app.services.action.PAUSE_MIC"
-        const val ACTION_RESUME_MIC = "com.autoiajm.app.services.action.RESUME_MIC"
+        private const val WAKE_CHANNEL_ID = "autoiajm_wake_detected"
+        private const val WAKE_NOTIFICATION_ID = 4043
+        private const val RESUME_FALLBACK_MS = 10_000L
+        private const val REQUEST_WAKE = 1
+        private const val REQUEST_STOP = 3
+        private const val ACTION_STOP = "com.autoiajm.app.services.action.STOP"
+
+        /** En minúsculas y sin acentos, como las devuelve normalizeText. */
+        private val WAKE_KEYWORDS = listOf("autoiajm", "auto iajm", "oye james", "hola auto")
+
+        private var instance: VoiceWakeService? = null
+        private val _running = MutableStateFlow(false)
+        val running: StateFlow<Boolean> = _running
+
+        /** Llamar desde el hilo principal. */
+        fun pause() {
+            instance?.pauseMic()
+        }
+
+        /** Llamar desde el hilo principal. */
+        fun resume() {
+            instance?.resumeMic()
+        }
     }
 }

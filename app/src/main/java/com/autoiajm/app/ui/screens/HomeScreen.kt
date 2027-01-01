@@ -1,15 +1,16 @@
 package com.autoiajm.app.ui.screens
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,118 +21,66 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autoiajm.app.app
+import com.autoiajm.app.services.AutoIajmAccessibilityService
+import com.autoiajm.app.services.VoiceWakeService
+import com.autoiajm.app.ui.ChatViewModel
+import com.autoiajm.app.ui.components.ChatPanel
+import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
+    chat: ChatViewModel,
     onNavigate: (String) -> Unit
 ) {
-    var messageText by remember { mutableStateOf("") }
-    val chatMessages = remember {
-        mutableStateListOf(
-            ChatMessage("Aquí tienes algunas recomendaciones:\n✓ Revisar el clima en Lima (se espera lluvia).\n✓ Avanzar en tu proyecto AUTOIAJM.\n✓ Ver tus pendientes y organizar tu día.", false),
-            ChatMessage("¿Qué puedo hacer hoy?", true),
-            ChatMessage("¡Listo! Te recordaré: \"Revisar el techo\" a las 8:00 PM. ¿Quieres que te avise con una notificación?", false)
-        )
-    }
+    val apiKey by LocalContext.current.app.preferences.apiKey.collectAsState()
+    val accessibility by AutoIajmAccessibilityService.instance.collectAsState()
+    val wakeRunning by VoiceWakeService.running.collectAsState()
 
-    Row(modifier = Modifier.fillMaxSize().background(DeepVoidBlack)) {
-        // Futuristic Side Navigation Rail
+    Row(modifier = Modifier.fillMaxSize().background(DeepVoidBlack).safeDrawingPadding()) {
         SideNavRail(onNavigate = onNavigate)
 
-        // Main Workspace
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(16.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top Robot Banner & Greeting Bubble
-            RobotGreetingHeader()
+            // Con el teclado abierto, el espacio es para la conversación.
+            if (!WindowInsets.isImeVisible) {
+                RobotGreetingHeader()
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Quick Action Chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuickActionCard("Preguntar", Icons.Default.ChatBubbleOutline, NeonCyan) { onNavigate("assistant") }
-                QuickActionCard("Hacer tarea", Icons.Default.Bolt, Color(0xFFFFD600)) { onNavigate("automation") }
-                QuickActionCard("Buscar info", Icons.Default.Search, ElectricBlue) { onNavigate("assistant") }
-                QuickActionCard("Optimizar", Icons.Default.RocketLaunch, NeonCyan) { onNavigate("settings") }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Chat History Panel
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(GlassPanelColor)
-                    .border(1.dp, NeonCyan.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(chatMessages) { msg ->
-                    ChatBubble(msg)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickActionCard("Hablar", Icons.Default.Mic, NeonCyan) { onNavigate(Routes.VOICE) }
+                    QuickActionCard("Tarea", Icons.Default.Bolt, Color(0xFFFFD600)) { onNavigate(Routes.AUTOMATION) }
+                    QuickActionCard("Pantalla", Icons.Default.Visibility, ElectricBlue) { onNavigate(Routes.VISION) }
+                    QuickActionCard("Recordar", Icons.Default.Memory, NeonCyan) { onNavigate(Routes.MEMORY) }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            ChatPanel(
+                chat = chat,
+                onOpenSettings = { onNavigate(Routes.SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
 
-            // Input Bar
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(DarkNavySurface)
-                    .border(1.5.dp, Brush.horizontalGradient(listOf(ElectricBlue, NeonCyan)), RoundedCornerShape(30.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { onNavigate("voice") }) {
-                    Icon(Icons.Default.Mic, contentDescription = "Voz", tint = NeonCyan)
-                }
-                TextField(
-                    value = messageText,
-                    onValueChange = { messageText = it },
-                    placeholder = { Text("Escribe o habla con AUTOIAJM...", color = TextSecondary) },
-                    modifier = Modifier.weight(1f),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    )
-                )
-                IconButton(onClick = {
-                    if (messageText.isNotBlank()) {
-                        chatMessages.add(ChatMessage(messageText, true))
-                        messageText = ""
-                    }
-                }) {
-                    Icon(Icons.Default.Send, contentDescription = "Enviar", tint = NeonCyan)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Status Footer Badges
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatusBadge("Modo Pro", Icons.Default.Bolt, Color(0xFFFFD600))
-                StatusBadge("IA Avanzada", Icons.Default.Psychology, CyberViolet)
-                StatusBadge("En Línea", Icons.Default.SignalCellularAlt, SuccessGreen)
+                StatusBadge(if (apiKey.isBlank()) "Sin clave" else "Clave guardada", Icons.Default.Key, apiKey.isNotBlank())
+                StatusBadge("Auto", Icons.Default.Bolt, accessibility != null)
+                StatusBadge("Palabra clave", Icons.Default.Mic, wakeRunning)
             }
         }
     }
@@ -141,13 +90,14 @@ fun HomeScreen(
 private fun SideNavRail(onNavigate: (String) -> Unit) {
     Column(
         modifier = Modifier
-            .width(110.dp)
+            .width(84.dp)
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(listOf(Color(0xFF060E24), Color(0xFF030712)))
             )
             .border(width = 1.dp, color = NeonCyan.copy(alpha = 0.2f))
-            .padding(vertical = 16.dp, horizontal = 8.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 16.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
@@ -162,13 +112,13 @@ private fun SideNavRail(onNavigate: (String) -> Unit) {
         Spacer(modifier = Modifier.height(20.dp))
 
         val items = listOf(
-            Triple("Inicio", Icons.Default.Home, "home"),
-            Triple("Asistente", Icons.Default.Chat, "assistant"),
-            Triple("Visión", Icons.Default.Visibility, "vision"),
-            Triple("Auto", Icons.Default.Bolt, "automation"),
-            Triple("Memoria", Icons.Default.Memory, "memory"),
-            Triple("Voz", Icons.Default.Mic, "voice"),
-            Triple("Ajustes", Icons.Default.Settings, "settings")
+            Triple("Inicio", Icons.Default.Home, Routes.HOME),
+            Triple("Asistente", Icons.AutoMirrored.Filled.Chat, Routes.ASSISTANT),
+            Triple("Visión", Icons.Default.Visibility, Routes.VISION),
+            Triple("Auto", Icons.Default.Bolt, Routes.AUTOMATION),
+            Triple("Memoria", Icons.Default.Memory, Routes.MEMORY),
+            Triple("Voz", Icons.Default.Mic, Routes.VOICE),
+            Triple("Ajustes", Icons.Default.Settings, Routes.SETTINGS)
         )
 
         items.forEach { (label, icon, route) ->
@@ -246,32 +196,8 @@ private fun RowScope.QuickActionCard(
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
-    ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 260.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    if (message.isUser) ElectricBlue else Color(0xFF132042)
-                )
-                .border(
-                    1.dp,
-                    if (message.isUser) NeonCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f),
-                    RoundedCornerShape(16.dp)
-                )
-                .padding(12.dp)
-        ) {
-            Text(message.text, color = TextPrimary, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun StatusBadge(label: String, icon: ImageVector, color: Color) {
+private fun StatusBadge(label: String, icon: ImageVector, active: Boolean) {
+    val color = if (active) SuccessGreen else TextSecondary
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -280,10 +206,13 @@ private fun StatusBadge(label: String, icon: ImageVector, color: Color) {
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(12.dp))
+        Icon(
+            icon,
+            contentDescription = if (active) "Activado" else "Desactivado",
+            tint = color,
+            modifier = Modifier.size(12.dp)
+        )
         Spacer(modifier = Modifier.width(4.dp))
         Text(label, color = TextPrimary, fontSize = 10.sp)
     }
 }
-
-data class ChatMessage(val text: String, val isUser: Boolean)
