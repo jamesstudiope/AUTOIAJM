@@ -67,8 +67,9 @@ def esperar(que, condicion, segundos=25):
     print("DELANTE", delante())
     print("SE VE", [v[:3] for v in pantalla() if any(v[:3])])
     print(shell("logcat -d -b crash -t 80"))
+    # Lo último que pasó en la app.
     registro = adb("logcat", "-d", "-v", "time", texto=False).decode(errors="replace").splitlines()
-    print("\n".join([l for l in registro if re.search("AUTOIAJM|SpeechRecog|BackgroundAct|ActivityTaskM|AndroidRuntime|com.autoiajm", l)][-90:]))
+    print("\n".join([l for l in registro if re.search("AUTOIAJM|SpeechRecog|com.autoiajm", l)][-90:]))
     sys.exit(f"FALLÓ: {que}")
 
 
@@ -231,7 +232,7 @@ def probar():
     # Auto: abre otra app con el servicio de accesibilidad.
     shell(f"settings put secure enabled_accessibility_services {APP}/{APP}.services.AutoIajmAccessibilityService")
     shell("settings put secure accessibility_enabled 1")
-    tocar("Auto")
+    tocar("Tarea")
     escribir("abre los ajustes")
     quitar_teclado()
     tocar("Preparar pasos")
@@ -256,6 +257,8 @@ def probar():
     enviar("hola otra vez")
     se_ve("No se pudo conectar con Gemini", exacto=False)
     foto("12-sin-conexion")
+    todo = adb("logcat", "-d", "-v", "time", texto=False).decode(errors="replace").splitlines()  # TEMPORAL
+    print("\n".join(l for l in todo if "I/AUTOIAJM" in l))  # TEMPORAL
     assert "FATAL" not in shell("logcat -d -b crash"), shell("logcat -d -b crash")[-3000:]
     print("TODO BIEN")
 

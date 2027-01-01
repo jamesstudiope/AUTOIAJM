@@ -62,7 +62,9 @@ class VoiceWakeService : Service() {
     private fun pauseMic() {
         isPausedByChat = true
         mainHandler.removeCallbacksAndMessages(null)
-        releaseRecognizer()
+        speechRecognizer?.cancel()
+        isListening = false
+        heard = null
     }
 
     private fun resumeMic() {
@@ -99,8 +101,12 @@ class VoiceWakeService : Service() {
             return
         }
 
-        releaseRecognizer()
+        // Se reutiliza entre frases: si se destruye y se crea otro enseguida, Android suele perder la conexión.
+        if (speechRecognizer == null) createRecognizer()
+        startListeningCycle()
+    }
 
+    private fun createRecognizer() {
         val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -133,7 +139,10 @@ class VoiceWakeService : Service() {
                         stopSelf()
                         return
                     }
-                    else -> 1200L
+                    else -> {
+                        destroyRecognizer()
+                        1500L
+                    }
                 }
                 scheduleRestart(delayMs = delay)
             }
@@ -161,7 +170,6 @@ class VoiceWakeService : Service() {
         })
 
         speechRecognizer = recognizer
-        startListeningCycle()
     }
 
     private fun startConversation() {
@@ -205,17 +213,10 @@ class VoiceWakeService : Service() {
         }, delayMs)
     }
 
-    private fun releaseRecognizer() {
-        try {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
-        } finally {
-            speechRecognizer = null
-            isListening = false
-            heard = null
-        }
+    private fun destroyRecognizer() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        isListening = false
     }
 
     private fun createNotificationChannel() {
@@ -254,6 +255,7 @@ class VoiceWakeService : Service() {
         android.util.Log.i("AUTOIAJM", "clave destruida") // TEMPORAL
         isDestroyed = true
         pauseMic()
+        destroyRecognizer()
         if (instance === this) instance = null
         _running.value = false
         super.onDestroy()

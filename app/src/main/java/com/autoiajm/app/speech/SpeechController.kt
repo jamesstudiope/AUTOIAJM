@@ -34,7 +34,11 @@ class SpeechController(context: Context) {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
+    /** Se reutiliza entre frases: si se destruye y se crea otro enseguida, Android suele perder la conexión. */
     private var recognizer: SpeechRecognizer? = null
+
+    /** Cambia con cada escucha, para ignorar los avisos de las anteriores. */
+    private var turn = 0
     private var pendingStart: Runnable? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -65,30 +69,43 @@ class SpeechController(context: Context) {
         VoiceWakeService.pause()
         _state.value = State(Phase.LISTENING)
         // Da tiempo a que la palabra clave suelte el micrófono.
-        val start = Runnable { startRecognizer(onFail, onResult) }
-        pendingStart = start
-        handler.postDelayed(start, 300)
+        startIn(300, retries = 3, onFail, onResult)
     }
 
-    private fun startRecognizer(onFail: (String, Boolean) -> Unit, onResult: (String) -> Unit) {
-        val current = SpeechRecognizer.createSpeechRecognizer(context)
-        recognizer = current
+    private fun startIn(delayMs: Long, retries: Int, onFail: (String, Boolean) -> Unit, onResult: (String) -> Unit) {
+        val start = Runnable { startRecognizer(retries, onFail, onResult) }
+        pendingStart = start
+        handler.postDelayed(start, delayMs)
+    }
+
+    private fun startRecognizer(retries: Int, onFail: (String, Boolean) -> Unit, onResult: (String) -> Unit) {
+        val mine = ++turn
+        val current = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         current.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(partialResults: Bundle?) {
-                if (recognizer !== current) return
+                if (turn != mine) return
                 val partial = partialResults.bestMatch()
                 // Algunos reconocedores mandan un parcial vacío al terminar.
                 if (partial.isNotBlank()) _state.value = State(Phase.LISTENING, partial)
             }
 
             override fun onResults(results: Bundle?) {
-                if (recognizer !== current) return
+                if (turn != mine) return
                 end(results.bestMatch(), "No te he entendido. Inténtalo otra vez.", true)
             }
 
             override fun onError(error: Int) {
-                if (recognizer !== current) return
-                end("", describeError(error), error in RETRY_ERRORS)
+                if (turn != mine) return
+                if (error in CONNECTION_ERRORS) {
+                    recognizer = null
+                    current.destroy()
+                    if (retries > 0) {
+                        turn++
+                        startIn(1_000, retries - 1, onFail, onResult)
+                        return
+                    }
+                }
+                end("", describeError(error), error in SILENCE_ERRORS)
             }
 
             private fun end(result: String, error: String, canRetry: Boolean) {
@@ -190,9 +207,8 @@ class SpeechController(context: Context) {
     }
 
     private fun finish(error: String? = null) {
-        val old = recognizer
-        recognizer = null
-        old?.destroy()
+        turn++
+        recognizer?.cancel()
         _state.value = State(error = error)
         VoiceWakeService.resume()
     }
@@ -216,11 +232,13 @@ class SpeechController(context: Context) {
         /** Por orden de preferencia; casi ningún motor tiene una voz peruana. */
         val VOICES = listOf(LANGUAGE, "es-US", "es-MX", "es-ES")
 
-        val RETRY_ERRORS = setOf(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+        val SILENCE_ERRORS = setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+
+        /** El reconocedor no llegó a escuchar; suele funcionar al volver a intentarlo. */
+        val CONNECTION_ERRORS = setOf(
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-            SpeechRecognizer.ERROR_CLIENT
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED
         )
     }
 }
