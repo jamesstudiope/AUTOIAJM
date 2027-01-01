@@ -68,6 +68,7 @@ class VoiceWakeService : Service() {
     private fun resumeMic() {
         if (isDestroyed || !isPausedByChat || app.conversation.state.value.active) return
         isPausedByChat = false
+        android.util.Log.i("AUTOIAJM", "clave sigue") // TEMPORAL
         scheduleRestart(delayMs = 800L)
     }
 
@@ -110,11 +111,13 @@ class VoiceWakeService : Service() {
                 if (isPausedByChat || isDestroyed) return
                 isListening = false
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                android.util.Log.i("AUTOIAJM", "clave oye $matches") // TEMPORAL
                 heard = matches.firstNotNullOfOrNull(::wakeCommand) ?: heard
                 if (heard != null) startConversation() else scheduleRestart(delayMs = 450L)
             }
 
             override fun onError(error: Int) {
+                android.util.Log.i("AUTOIAJM", "clave error $error pausa=$isPausedByChat") // TEMPORAL
                 isListening = false
                 if (isPausedByChat || isDestroyed) return
                 if (heard != null) {
@@ -162,6 +165,7 @@ class VoiceWakeService : Service() {
     }
 
     private fun startConversation() {
+        android.util.Log.i("AUTOIAJM", "clave $heard") // TEMPORAL
         val command = heard ?: return
         pauseMic()
         app.conversation.start(command)
@@ -247,6 +251,7 @@ class VoiceWakeService : Service() {
     }
 
     override fun onDestroy() {
+        android.util.Log.i("AUTOIAJM", "clave destruida") // TEMPORAL
         isDestroyed = true
         pauseMic()
         if (instance === this) instance = null

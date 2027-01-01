@@ -67,7 +67,8 @@ def esperar(que, condicion, segundos=25):
     print("DELANTE", delante())
     print("SE VE", [v[:3] for v in pantalla() if any(v[:3])])
     print(shell("logcat -d -b crash -t 80"))
-    print(shell("logcat -d -t 4000 | grep -iE 'autoiajm|speech|tts|BackgroundActivity' | tail -60"))
+    registro = adb("logcat", "-d", "-v", "time", texto=False).decode(errors="replace").splitlines()
+    print("\n".join([l for l in registro if re.search("AUTOIAJM|SpeechRecog|BackgroundAct|ActivityTaskM|AndroidRuntime|com.autoiajm", l)][-90:]))
     sys.exit(f"FALLÓ: {que}")
 
 

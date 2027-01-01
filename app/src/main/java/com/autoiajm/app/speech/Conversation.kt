@@ -57,6 +57,7 @@ class Conversation(
     }
 
     private fun heard(text: String) {
+        android.util.Log.i("AUTOIAJM", "charla oye $text") // TEMPORAL
         val order = wakeCommand(text) ?: text
         when {
             order.isBlank() -> say("Dime.", ::listen)
@@ -82,6 +83,7 @@ class Conversation(
 
     private fun notHeard(message: String, canRetry: Boolean) {
         silences++
+        android.util.Log.i("AUTOIAJM", "charla no oye $message") // TEMPORAL
         when {
             !canRetry -> say(message) { end(message) }
             silences == 1 -> listen()
@@ -91,11 +93,13 @@ class Conversation(
     }
 
     private fun say(text: String, then: () -> Unit) {
+        android.util.Log.i("AUTOIAJM", "charla dice $text") // TEMPORAL
         _state.value = State(Step.SPEAKING)
         speech.speak(forSpeech(text)) { error -> if (error == null) then() else end(error) }
     }
 
     private fun end(error: String? = null) {
+        android.util.Log.i("AUTOIAJM", "charla fin $error") // TEMPORAL
         job?.cancel()
         job = null
         _state.value = State(error = error)
