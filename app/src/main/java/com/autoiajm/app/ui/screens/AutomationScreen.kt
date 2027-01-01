@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,7 +21,7 @@ private val ejemplos = listOf(
     Icons.Default.Timer to "Pon un temporizador de 10 minutos",
     Icons.Default.Apps to "Abre YouTube",
     Icons.Default.Map to "Muéstrame farmacias cerca en el mapa",
-    Icons.Default.Chat to "Escribe un WhatsApp que diga que ya llego",
+    Icons.AutoMirrored.Filled.Chat to "Escribe un WhatsApp que diga que ya llego",
     Icons.Default.Event to "Anota una cita con el dentista mañana a las 4 de la tarde"
 )
 

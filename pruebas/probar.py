@@ -1,6 +1,5 @@
 """Recorre AUTOIAJM en un celular simulado. Lo ejecuta GitHub y deja fotos en pantallas/."""
 import html
-import os
 import re
 import subprocess
 import sys
@@ -26,12 +25,6 @@ def shell(orden):
 
 def foto(nombre):
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", texto=False))
-    if os.environ.get("FOTOS_EN_REGISTRO"):  # TEMPORAL
-        import base64, io
-        from PIL import Image
-        im = Image.open(FOTOS / f"{nombre}.png").convert("RGB")
-        im.thumbnail((420, 950)); b = io.BytesIO(); im.save(b, "JPEG", quality=70)
-        print("FOTO", nombre, base64.b64encode(b.getvalue()).decode(), flush=True)
 
 
 def pantalla():
@@ -148,7 +141,8 @@ def probar():
     foto("05-memoria-nueva")
     tocar("Guardar")
     se_ve("Se llama Toby")
-    shell("input keyevent BACK") if buscar("Inicio") is None else None
+    if not buscar("Inicio"):  # El teclado quedó abierto y tapa el menú.
+        shell("input keyevent BACK")
     foto("06-memoria")
     tocar("Borrar recuerdo")
     tocar("Borrar")
@@ -220,12 +214,11 @@ def probar():
     x1, y1, x2, y2 = se_ve("Activar diciendo «Oye James»")
     ancho = int(re.findall(r"(\d+)x", shell("wm size"))[-1])
     interruptores = [v[4] for v in pantalla() if v[4][0] > ancho * 0.6 and v[4][1] >= y1 - 120 and v[4][3] - v[4][1] < 200]
-    print("INTERRUPTORES", interruptores, "de", (x1, y1, x2, y2))
     zona = interruptores[0] if interruptores else [int(ancho * 0.85), y1, int(ancho * 0.9), y2 + 60]
     shell(f"input tap {(zona[0] + zona[2]) // 2} {(zona[1] + zona[3]) // 2}")
     time.sleep(2)
     foto("15-palabra-clave")
-    print("SERVICIO", "VoiceWakeService" in shell(f"dumpsys activity services {APP}"))
+    assert "VoiceWakeService" in shell(f"dumpsys activity services {APP}"), "la escucha debe quedar encendida"
     esperar("la app sigue viva con la escucha", lambda: shell(f"pidof {APP}").strip())
 
     # Optimizar.
