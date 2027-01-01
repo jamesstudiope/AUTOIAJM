@@ -68,29 +68,30 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
                         Text("Escribe o dicta tu primer mensaje.", color = TextSecondary, fontSize = 13.sp)
                     }
                 }
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(messages, key = { it.id }) { ChatBubble(it) }
-                if (sending) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Pensando…", color = TextSecondary, fontSize = 12.sp)
-                        }
-                    }
-                } else {
-                    error?.let { message ->
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages, key = { it.id }) { ChatBubble(it) }
+                    if (sending) {
                         item {
-                            Column {
-                                ErrorText(message)
-                                if (messages.lastOrNull()?.isUser == true) {
-                                    TextButton(onClick = chat::retry) { Text("Reintentar") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Pensando…", color = TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        error?.let { message ->
+                            item {
+                                Column {
+                                    ErrorText(message)
+                                    if (messages.lastOrNull()?.isUser == true) {
+                                        TextButton(onClick = chat::retry) { Text("Reintentar") }
+                                    }
                                 }
                             }
                         }

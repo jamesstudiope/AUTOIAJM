@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,7 +110,9 @@ private fun SideNavRail(onNavigate: (String) -> Unit) {
             tint = NeonCyan,
             modifier = Modifier.size(36.dp)
         )
-        Text("AUTOIAJM", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        // En dp: con la letra grande del teléfono, el nombre no cabría en la barra.
+        val nameSize = with(LocalDensity.current) { 13.dp.toSp() }
+        Text("AUTOIAJM", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = nameSize, maxLines = 1)
         Text("Tu Asistente", color = NeonCyan, fontSize = 9.sp)
 
         Spacer(modifier = Modifier.height(20.dp))
