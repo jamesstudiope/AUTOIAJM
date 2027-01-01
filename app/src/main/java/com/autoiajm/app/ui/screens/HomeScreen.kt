@@ -1,99 +1,218 @@
 package com.autoiajm.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.RocketLaunch
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.autoiajm.app.asistente.AsistenteViewModel
+import androidx.compose.ui.unit.sp
+import com.autoiajm.app.app
+import com.autoiajm.app.services.AutoIajmAccessibilityService
+import com.autoiajm.app.services.VoiceWakeService
+import com.autoiajm.app.ui.ChatViewModel
+import com.autoiajm.app.ui.components.ChatPanel
+import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(asistente: AsistenteViewModel, abrir: (String) -> Unit) {
-    var texto by rememberSaveable { mutableStateOf("") }
-    val casilla = remember { FocusRequester() }
+fun HomeScreen(
+    chat: ChatViewModel,
+    onNavigate: (String) -> Unit
+) {
+    val apiKey by LocalContext.current.app.preferences.apiKey.collectAsState()
+    val accessibility by AutoIajmAccessibilityService.instance.collectAsState()
+    val wakeRunning by VoiceWakeService.running.collectAsState()
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (asistente.mensajes.isEmpty() && !asistente.pensando) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Saludo()
-                if (asistente.ajustes.clave.isEmpty()) {
-                    Tarjeta(borde = Color(0xFFFFB300), onClick = { abrir("settings") }) {
-                        Titulo("Falta tu clave de Gemini")
-                        Detalle("Es gratis y sin ella no puedo responder. Toca aquí para ponerla.")
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Acceso("Preguntar", Icons.Default.ChatBubbleOutline, NeonCyan) { casilla.requestFocus() }
-                    Acceso("Hacer tarea", Icons.Default.Bolt, Color(0xFFFFD600)) { abrir("automation") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Acceso("Buscar info", Icons.Default.Search, Color(0xFF5C9DFF)) {
-                        texto = "Busca en internet "
-                        casilla.requestFocus()
-                    }
-                    Acceso("Optimizar", Icons.Default.RocketLaunch, SuccessGreen) { abrir("optimize") }
+    Row(modifier = Modifier.fillMaxSize().background(DeepVoidBlack).safeDrawingPadding()) {
+        SideNavRail(onNavigate = onNavigate)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Con el teclado abierto, el espacio es para la conversación.
+            if (!WindowInsets.isImeVisible) {
+                RobotGreetingHeader()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickActionCard("Hablar", Icons.Default.Mic, NeonCyan) { onNavigate(Routes.VOICE) }
+                    QuickActionCard("Tarea", Icons.Default.Bolt, Color(0xFFFFD600)) { onNavigate(Routes.AUTOMATION) }
+                    QuickActionCard("Pantalla", Icons.Default.Visibility, ElectricBlue) { onNavigate(Routes.VISION) }
+                    QuickActionCard("Recordar", Icons.Default.Memory, NeonCyan) { onNavigate(Routes.MEMORY) }
                 }
             }
-        } else {
-            TextButton(
-                onClick = asistente::borrarConversacion,
-                enabled = !asistente.pensando,
-                modifier = Modifier.align(Alignment.End)
-            ) { Text("Empezar de nuevo") }
-            Conversacion(asistente.mensajes, asistente.pensando, Modifier.weight(1f))
+
+            ChatPanel(
+                chat = chat,
+                onOpenSettings = { onNavigate(Routes.SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusBadge(if (apiKey.isBlank()) "Sin clave" else "Clave guardada", Icons.Default.Key, apiKey.isNotBlank())
+                StatusBadge("Auto", Icons.Default.Bolt, accessibility != null)
+                StatusBadge("Palabra clave", Icons.Default.Mic, wakeRunning)
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        CasillaDeMensaje(
-            texto = texto,
-            alCambiar = { texto = it },
-            alEnviar = {
-                asistente.enviar(texto)
-                texto = ""
-            },
-            ayuda = "Escribe tu mensaje",
-            activa = !asistente.pensando,
-            modifier = Modifier.focusRequester(casilla),
-            alHablar = { abrir("voice") }
+    }
+}
+
+@Composable
+private fun SideNavRail(onNavigate: (String) -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .fillMaxHeight()
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF060E24), Color(0xFF030712)))
+            )
+            .border(width = 1.dp, color = NeonCyan.copy(alpha = 0.2f))
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 16.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Default.WorkspacePremium,
+            contentDescription = "AUTOIAJM",
+            tint = NeonCyan,
+            modifier = Modifier.size(36.dp)
         )
-    }
-}
+        Text("AUTOIAJM", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("Tu Asistente", color = NeonCyan, fontSize = 9.sp)
 
-@Composable
-private fun Saludo() = Tarjeta(Modifier.fillMaxWidth()) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.SmartToy, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(44.dp))
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Titulo("¡Hola! 👋")
-            Detalle("Soy tu asistente. ¿En qué te ayudo hoy?")
+        Spacer(modifier = Modifier.height(20.dp))
+
+        val items = listOf(
+            Triple("Inicio", Icons.Default.Home, Routes.HOME),
+            Triple("Asistente", Icons.AutoMirrored.Filled.Chat, Routes.ASSISTANT),
+            Triple("Visión", Icons.Default.Visibility, Routes.VISION),
+            Triple("Auto", Icons.Default.Bolt, Routes.AUTOMATION),
+            Triple("Memoria", Icons.Default.Memory, Routes.MEMORY),
+            Triple("Voz", Icons.Default.Mic, Routes.VOICE),
+            Triple("Ajustes", Icons.Default.Settings, Routes.SETTINGS)
+        )
+
+        items.forEach { (label, icon, route) ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onNavigate(route) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, contentDescription = label, tint = NeonCyan, modifier = Modifier.size(22.dp))
+                Text(label, color = TextPrimary, fontSize = 10.sp)
+            }
         }
     }
 }
 
 @Composable
-private fun RowScope.Acceso(nombre: String, icono: ImageVector, color: Color, alTocar: () -> Unit) =
-    Tarjeta(Modifier.weight(1f), color, alTocar) {
-        Icon(icono, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(8.dp))
-        Titulo(nombre)
+private fun RobotGreetingHeader() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF0B1E4D), Color(0xFF140D33)))
+            )
+            .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .shadow(16.dp, CircleShape, ambientColor = NeonCyan, spotColor = NeonCyan)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(NeonCyan, ElectricBlue, DeepVoidBlack))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.SmartToy, contentDescription = "Robot AUTOIAJM", tint = Color.White, modifier = Modifier.size(38.dp))
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column {
+            Text("¡Hola! 👋", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "Soy AUTOIAJM, tu asistente inteligente. ¿En qué puedo ayudarte hoy?",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        }
     }
+}
+
+@Composable
+private fun RowScope.QuickActionCard(
+    title: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(GlassPanelColor)
+            .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(title, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun StatusBadge(label: String, icon: ImageVector, active: Boolean) {
+    val color = if (active) SuccessGreen else TextSecondary
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(DarkNavySurface)
+            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = if (active) "Activado" else "Desactivado",
+            tint = color,
+            modifier = Modifier.size(12.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(label, color = TextPrimary, fontSize = 10.sp)
+    }
+}

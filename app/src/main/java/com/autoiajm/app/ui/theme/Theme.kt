@@ -12,6 +12,7 @@ val ElectricBlue = Color(0xFF0066FF)
 val NeonCyan = Color(0xFF00E5FF)
 val CyberViolet = Color(0xFF8A2BE2)
 val SuccessGreen = Color(0xFF00E676)
+val ErrorRed = Color(0xFFFF6B7A)
 val TextPrimary = Color(0xFFF0F4FF)
 val TextSecondary = Color(0xFF8B9DC3)
 

@@ -1,24 +1,40 @@
 # AUTOIAJM
 
-Asistente para Android que conversa con Gemini y hace tareas en el celular.
+Asistente personal para Android (10 o superior) que usa la API de Gemini.
 
-| Sección | Qué hace |
-|---|---|
-| Inicio | Chat con el asistente |
-| Voz | Le hablas y contesta en voz alta; se puede activar diciendo «Oye James» |
-| Auto | Alarmas, temporizadores, abrir apps, buscar, mapas, llamadas, WhatsApp, correo y citas |
-| Visión | Responde sobre una foto o una imagen |
-| Memoria | Datos que el asistente tiene en cuenta al responder |
+## Qué hace
 
-Cada persona pone su propia clave gratis de [Gemini](https://aistudio.google.com/apikey) en **Ajustes**.
-La clave se guarda solo en el celular. No hace falta ningún servidor.
+- **Asistente**: chat con Gemini. La conversación se guarda en el teléfono.
+- **Voz**: habla y escucha la respuesta. Opcionalmente, se activa con «Oye James» u «Hola auto».
+- **Visión**: hace una captura de pantalla y responde preguntas sobre ella.
+- **Auto**: convierte una orden en pasos, que revisas antes de que se ejecuten en otras apps.
+- **Memoria**: datos que el asistente tiene en cuenta en el chat.
+- **Burbuja flotante**: abre AUTOIAJM desde cualquier app.
 
-## Cómo se compila
+## Primeros pasos
 
-GitHub lo hace solo ([android-build.yml](.github/workflows/android-build.yml)):
+1. Instala el APK (pestaña *Actions* → última compilación → `AUTOIAJM-debug-apk`).
+2. Consigue una clave en <https://aistudio.google.com/apikey>.
+3. En la app, abre **Ajustes**, pega la clave y pulsa **Guardar y probar**.
+4. Activa los permisos que necesites: Accesibilidad (Auto) y Superposición (burbuja y voz).
 
-- En `main` firma el APK y lo publica en [Releases](../../releases/latest).
-- En las demás ramas lo prueba en un celular simulado (`pruebas/probar.py`) con un Gemini de mentira.
+Si Android muestra Accesibilidad como «Ajuste restringido»: Información de la app → menú ⋮ →
+*Permitir ajustes restringidos*.
 
-La llave de firma está en el borrador «NO PUBLICAR - llave de firma del APK» de Releases. No lo publiques ni
-lo borres: sin esa llave, Android no deja actualizar la app y hay que desinstalarla.
+## Compilar
+
+Requiere JDK 17 y el SDK de Android.
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+## Backend opcional
+
+`main.py` es un servidor independiente; la app no lo usa. No tiene autenticación: no lo publiques en
+internet sin añadirla, porque cualquiera podría gastar tu cuota de Gemini.
+
+```bash
+pip install -r requirements.txt
+GEMINI_API_KEY=tu_clave uvicorn main:app
+```

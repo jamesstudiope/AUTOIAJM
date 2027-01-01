@@ -1,67 +1,120 @@
 package com.autoiajm.app.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.autoiajm.app.asistente.AsistenteViewModel
-import com.autoiajm.app.ui.theme.*
-
-private val ejemplos = listOf(
-    Icons.Default.Alarm to "Pon una alarma a las 7 de la mañana",
-    Icons.Default.Timer to "Pon un temporizador de 10 minutos",
-    Icons.Default.Apps to "Abre YouTube",
-    Icons.Default.Map to "Muéstrame farmacias cerca en el mapa",
-    Icons.AutoMirrored.Filled.Chat to "Escribe un WhatsApp que diga que ya llego",
-    Icons.Default.Event to "Anota una cita con el dentista mañana a las 4 de la tarde"
-)
+import com.autoiajm.app.app
+import com.autoiajm.app.automation.AutomationPlanner
+import com.autoiajm.app.automation.AutomationStep
+import com.autoiajm.app.data.remote.GeminiException
+import com.autoiajm.app.services.AutoIajmAccessibilityService
+import com.autoiajm.app.ui.components.ErrorText
+import com.autoiajm.app.ui.components.ModuleScaffold
+import com.autoiajm.app.ui.components.Panel
+import com.autoiajm.app.ui.theme.SuccessGreen
+import com.autoiajm.app.ui.theme.TextPrimary
+import com.autoiajm.app.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 @Composable
-fun AutomationScreen(asistente: AsistenteViewModel) {
-    var texto by rememberSaveable { mutableStateOf("") }
-    var inicio by rememberSaveable { mutableIntStateOf(-1) } // Dónde empieza lo que se pidió en esta pantalla.
+fun AutomationScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.app
+    val scope = rememberCoroutineScope()
+    val planner = remember { AutomationPlanner(app.gemini) }
+    val service by AutoIajmAccessibilityService.instance.collectAsState()
+    val run by app.automation.state.collectAsState()
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val hechos = if (inicio < 0) emptyList() else asistente.mensajes.drop(inicio)
-        if (hechos.isEmpty()) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Detalle("Dime qué hacer en tu celular o toca un ejemplo. En llamadas y mensajes, tú das el último toque.")
-                ejemplos.forEach { (icono, ejemplo) ->
-                    Tarjeta(Modifier.fillMaxWidth(), onClick = { texto = ejemplo }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icono, contentDescription = null, tint = NeonCyan)
-                            Spacer(Modifier.width(12.dp))
-                            Text(ejemplo)
+    var order by rememberSaveable { mutableStateOf("") }
+    var steps by remember { mutableStateOf<List<AutomationStep>>(emptyList()) }
+    var planning by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ModuleScaffold("Automatización", onBack) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (service == null) {
+                Panel {
+                    Text("Activa el servicio de accesibilidad", color = TextPrimary)
+                    Text(
+                        "AUTOIAJM lo necesita para tocar y escribir en otras apps. " +
+                            "Si Android lo muestra como «Ajuste restringido», ve a Ajustes → " +
+                            "Información de la app → menú ⋮ → Permitir ajustes restringidos.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }) { Text("Abrir Accesibilidad") }
+                }
+            }
+
+            Panel {
+                OutlinedTextField(
+                    value = order,
+                    onValueChange = { order = it },
+                    label = { Text("¿Qué tarea hago?") },
+                    supportingText = { Text("Indica la app y lo que hay que hacer en ella.") },
+                    enabled = !planning && !run.running,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = order.isNotBlank() && !planning && !run.running,
+                    onClick = {
+                        planning = true
+                        error = null
+                        steps = emptyList()
+                        app.automation.reset()
+                        scope.launch {
+                            try {
+                                steps = planner.plan(order.trim())
+                            } catch (e: GeminiException) {
+                                error = e.message
+                            } finally {
+                                planning = false
+                            }
+                        }
+                    }
+                ) { Text(if (planning) "Preparando…" else "Preparar pasos") }
+                error?.let { ErrorText(it) }
+            }
+
+            if (steps.isNotEmpty()) {
+                Panel {
+                    Text("Revisa los pasos antes de ejecutarlos", color = TextPrimary)
+                    steps.forEachIndexed { index, step ->
+                        Text(
+                            "${index + 1}. ${step.describe()}",
+                            color = if (index < run.completed) SuccessGreen else TextSecondary
+                        )
+                    }
+                    if (run.running) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = app.automation::stop) { Text("Detener") }
+                    } else {
+                        Button(enabled = service != null, onClick = { app.automation.run(steps) }) {
+                            Text("Ejecutar")
                         }
                     }
                 }
             }
-        } else {
-            Conversacion(hechos, asistente.pensando, Modifier.weight(1f))
+            run.message?.let {
+                if (run.failed) ErrorText(it) else Text(it, color = SuccessGreen)
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        CasillaDeMensaje(
-            texto = texto,
-            alCambiar = { texto = it },
-            alEnviar = {
-                if (inicio !in 0..asistente.mensajes.size) inicio = asistente.mensajes.size
-                asistente.enviar(texto)
-                texto = ""
-            },
-            ayuda = "¿Qué hago por ti?",
-            activa = !asistente.pensando
-        )
     }
 }

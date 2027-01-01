@@ -1,169 +1,148 @@
 package com.autoiajm.app.ui.screens
 
-import android.content.ActivityNotFoundException
-import android.content.Context
+import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
-import android.net.Uri
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.util.Base64
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
-import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import com.autoiajm.app.asistente.AsistenteViewModel
-import com.autoiajm.app.data.remote.ErrorGemini
-import com.autoiajm.app.ui.theme.*
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
+import com.autoiajm.app.app
+import com.autoiajm.app.data.remote.Content
+import com.autoiajm.app.data.remote.GeminiException
+import com.autoiajm.app.data.remote.InlineData
+import com.autoiajm.app.data.remote.Part
+import com.autoiajm.app.services.ScreenCaptureService
+import com.autoiajm.app.ui.components.ErrorText
+import com.autoiajm.app.ui.components.ModuleScaffold
+import com.autoiajm.app.ui.components.Panel
+import com.autoiajm.app.ui.components.rememberPermissionRequest
+import com.autoiajm.app.ui.theme.TextPrimary
+import com.autoiajm.app.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @Composable
-fun VisionScreen(asistente: AsistenteViewModel) {
+fun VisionScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val alcance = rememberCoroutineScope()
-    var origen by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var toma by rememberSaveable { mutableIntStateOf(0) } // La foto nueva usa el mismo archivo: esto avisa del cambio.
-    var imagen by remember { mutableStateOf<Bitmap?>(null) }
-    var pregunta by rememberSaveable { mutableStateOf("") }
-    var respuesta by rememberSaveable { mutableStateOf("") }
-    var mirando by remember { mutableStateOf(false) }
+    val activity = LocalActivityResultRegistryOwner.current as? Activity
+    val scope = rememberCoroutineScope()
+    val capture by ScreenCaptureService.result.collectAsState()
 
-    fun nueva(uri: Uri) {
-        origen = uri
-        toma++
-        respuesta = ""
-    }
+    var question by rememberSaveable { mutableStateOf("Describe lo que hay en esta pantalla.") }
+    var answer by remember(capture) { mutableStateOf<String?>(null) }
+    var error by remember(capture) { mutableStateOf(capture?.error) }
+    var analyzing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(origen, toma) {
-        val uri = origen ?: return@LaunchedEffect
-        imagen = withContext(Dispatchers.IO) { abrirImagen(context, uri) }
-        if (imagen == null) respuesta = "No se pudo abrir esa imagen."
-    }
-
-    val foto = remember { archivoDeFoto(context) }
-    val camara = rememberLauncherForActivityResult(TakePicture()) { tomada -> if (tomada) nueva(foto) }
-    val galeria = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) nueva(uri) }
-
-    fun preguntar(texto: String) {
-        val mapa = imagen ?: return
-        if (mirando || texto.isBlank()) return
-        mirando = true
-        respuesta = ""
-        alcance.launch {
-            respuesta = try {
-                asistente.mirar(withContext(Dispatchers.Default) { comoJpeg(mapa) }, texto.trim())
-            } catch (e: ErrorGemini) {
-                e.message.orEmpty()
-            } finally {
-                mirando = false
-            }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            ScreenCaptureService.result.value = null
+            ScreenCaptureService.start(context, result.resultCode, data)
+            activity?.moveTaskToBack(true)
+        } else {
+            error = "No has dado permiso para capturar la pantalla."
         }
     }
+    val startCapture = rememberPermissionRequest(required = null, includeNotifications = true) {
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        consent.launch(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else {
+                manager.createScreenCaptureIntent()
+            }
+        )
+    }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Detalle("Toma una foto o elige una imagen y pregúntame sobre ella. También sirve una captura de pantalla.")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Origen("Cámara", Icons.Default.PhotoCamera) {
-                try {
-                    camara.launch(foto)
-                } catch (_: ActivityNotFoundException) {
-                    respuesta = "No encontré la cámara en tu celular."
+    ModuleScaffold("Visión de pantalla", onBack) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Panel {
+                Text(
+                    "AUTOIAJM se ocultará y, a los ${ScreenCaptureService.DELAY_SECONDS} segundos, " +
+                        "hará una sola captura. Ve a la pantalla que quieras analizar. " +
+                        "La imagen se envía a Gemini solo cuando pulses «Analizar».",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(enabled = !analyzing, onClick = startCapture) {
+                    Text(if (capture?.bitmap == null) "Capturar pantalla" else "Capturar otra vez")
                 }
             }
-            Origen("Galería", Icons.Default.PhotoLibrary) {
-                galeria.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+            capture?.bitmap?.let { bitmap ->
+                Image(
+                    bitmap = remember(bitmap) { bitmap.asImageBitmap() },
+                    contentDescription = "Captura de pantalla",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                )
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it },
+                    label = { Text("Pregunta sobre la captura") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = question.isNotBlank() && !analyzing,
+                    onClick = {
+                        analyzing = true
+                        error = null
+                        answer = null
+                        scope.launch {
+                            try {
+                                answer = context.app.gemini.generate(
+                                    listOf(
+                                        Content(
+                                            listOf(
+                                                Part(inlineData = InlineData("image/jpeg", bitmap.toJpegBase64())),
+                                                Part(text = question.trim())
+                                            ),
+                                            "user"
+                                        )
+                                    ),
+                                    system = "Responde en el idioma del usuario, en texto sin formato Markdown, " +
+                                        "basándote en la captura de pantalla adjunta."
+                                )
+                            } catch (e: GeminiException) {
+                                error = e.message
+                            } finally {
+                                analyzing = false
+                            }
+                        }
+                    }
+                ) { Text(if (analyzing) "Analizando…" else "Analizar") }
             }
-        }
-        imagen?.let { mapa ->
-            Image(
-                mapa.asImageBitmap(),
-                "Imagen elegida",
-                Modifier.align(Alignment.CenterHorizontally).heightIn(max = 300.dp).clip(RoundedCornerShape(16.dp))
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                listOf("¿Qué es esto?", "Lee el texto", "Tradúcelo al español").forEach {
-                    SuggestionChip(onClick = { preguntar(it) }, label = { Text(it) }, enabled = !mirando)
-                }
+            error?.let { ErrorText(it) }
+            answer?.let {
+                Panel { SelectionContainer { Text(it, color = TextPrimary) } }
             }
-            CasillaDeMensaje(
-                texto = pregunta,
-                alCambiar = { pregunta = it },
-                alEnviar = {
-                    preguntar(pregunta)
-                    pregunta = ""
-                },
-                ayuda = "Pregunta sobre la imagen",
-                activa = !mirando
-            )
-        }
-        if (mirando) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (respuesta.isNotEmpty()) Tarjeta(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(respuesta) }
         }
     }
 }
 
-@Composable
-private fun RowScope.Origen(
-    nombre: String,
-    icono: androidx.compose.ui.graphics.vector.ImageVector,
-    alTocar: () -> Unit
-) = Button(alTocar, Modifier.weight(1f)) {
-    Icon(icono, contentDescription = null)
-    Spacer(Modifier.width(8.dp))
-    Text(nombre, maxLines = 1)
+private suspend fun Bitmap.toJpegBase64(): String = withContext(Dispatchers.Default) {
+    val bytes = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    Base64.encodeToString(bytes, Base64.NO_WRAP)
 }
-
-private fun archivoDeFoto(context: Context): Uri {
-    val carpeta = File(context.cacheDir, "fotos").apply { mkdirs() }
-    return FileProvider.getUriForFile(context, "${context.packageName}.fotos", File(carpeta, "foto.jpg"))
-}
-
-/** Achica la imagen: así se envía rápido y gasta pocos datos. */
-private fun abrirImagen(context: Context, uri: Uri): Bitmap? = try {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decodificador, datos, _ ->
-        decodificador.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        val lado = maxOf(datos.size.width, datos.size.height)
-        if (lado > LADO_MAXIMO) {
-            val escala = LADO_MAXIMO.toFloat() / lado
-            decodificador.setTargetSize(
-                (datos.size.width * escala).toInt().coerceAtLeast(1),
-                (datos.size.height * escala).toInt().coerceAtLeast(1)
-            )
-        }
-    }
-} catch (_: IOException) {
-    null
-} catch (_: SecurityException) {
-    null // El permiso de la galería vence si Android cerró la app.
-}
-
-private fun comoJpeg(mapa: Bitmap) =
-    ByteArrayOutputStream().also { mapa.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-
-private const val LADO_MAXIMO = 1280

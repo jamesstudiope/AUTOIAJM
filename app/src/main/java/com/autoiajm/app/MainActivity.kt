@@ -1,37 +1,48 @@
 package com.autoiajm.app
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
-import com.autoiajm.app.asistente.AsistenteViewModel
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import com.autoiajm.app.ui.navigation.AutoIajmNavHost
+import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.AutoIajmTheme
+import com.autoiajm.app.ui.theme.DeepVoidBlack
 
 class MainActivity : ComponentActivity() {
-    private val asistente: AsistenteViewModel by viewModels()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // La app siempre es oscura: la hora y la batería van en blanco.
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        if (savedInstanceState == null) revisarLlamada(intent)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            AutoIajmTheme { AutoIajmNavHost(asistente) }
+            AutoIajmTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = DeepVoidBlack
+                ) {
+                    AutoIajmNavHost()
+                }
+            }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        revisarLlamada(intent)
+        handleIntent(intent)
     }
 
-    /** VoiceWakeService abre la app así cuando oye la palabra clave. */
-    private fun revisarLlamada(intent: Intent?) {
-        if (intent?.getBooleanExtra("wake_word_triggered", false) == true) asistente.escucharAlAbrir = true
+    private fun handleIntent(intent: Intent?) {
+        val route = intent?.getStringExtra(EXTRA_ROUTE)?.takeIf { it in Routes.all } ?: return
+        if (intent.getBooleanExtra(EXTRA_WAKE_WORD, false)) app.wakeRequested.value = true
+        app.pendingRoute.value = route
+    }
+
+    companion object {
+        const val EXTRA_ROUTE = "route"
+        const val EXTRA_WAKE_WORD = "wake_word_triggered"
     }
 }

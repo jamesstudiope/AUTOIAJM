@@ -4,94 +4,109 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.autoiajm.app.asistente.AsistenteViewModel
+import com.autoiajm.app.app
 import com.autoiajm.app.data.local.MemoryEntity
-import com.autoiajm.app.ui.theme.*
+import com.autoiajm.app.ui.components.ModuleScaffold
+import com.autoiajm.app.ui.components.Panel
+import com.autoiajm.app.ui.theme.NeonCyan
+import com.autoiajm.app.ui.theme.TextPrimary
+import com.autoiajm.app.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 @Composable
-fun MemoryScreen(asistente: AsistenteViewModel) {
-    val memorias by asistente.listaDeMemorias.collectAsState(initial = null)
-    var agregando by rememberSaveable { mutableStateOf(false) }
-    var porBorrar by remember { mutableStateOf<MemoryEntity?>(null) }
+fun MemoryScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.app
+    val dao = remember { app.database.memoryDao() }
+    val memories by remember { dao.getAllMemories() }.collectAsState(initial = null)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Detalle("Lo que guardes aquí lo usaré al responderte. También puedes decirme «recuerda que…» en el chat.")
-        Spacer(Modifier.height(10.dp))
-        Button(onClick = { agregando = true }, Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Agregar recuerdo")
-        }
-        Spacer(Modifier.height(12.dp))
-        if (memorias?.isEmpty() == true) Detalle("Todavía no hay recuerdos.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(memorias.orEmpty(), key = { it.id }) { memoria ->
-                Tarjeta(Modifier.fillMaxWidth()) {
+    // 0 = memoria nueva.
+    var editingId by rememberSaveable { mutableIntStateOf(0) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var content by rememberSaveable { mutableStateOf("") }
+    fun resetForm() {
+        editingId = 0
+        title = ""
+        content = ""
+    }
+
+    ModuleScaffold("Memoria", onBack) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Panel {
+                    Text(
+                        "Lo que guardes aquí se envía a Gemini con cada mensaje del chat, " +
+                            "para que el asistente lo tenga en cuenta. No guardes contraseñas.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Título") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        label = { Text("Qué debo recordar") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = title.isNotBlank() && content.isNotBlank(),
+                            onClick = {
+                                val memory = MemoryEntity(editingId, title.trim(), content.trim())
+                                app.scope.launch { dao.insertMemory(memory) }
+                                resetForm()
+                            }
+                        ) { Text(if (editingId == 0) "Guardar" else "Guardar cambios") }
+                        if (editingId != 0) {
+                            OutlinedButton(onClick = ::resetForm) { Text("Cancelar") }
+                        }
+                    }
+                }
+            }
+            if (memories?.isEmpty() == true) {
+                item { Text("Todavía no has guardado nada.", color = TextSecondary) }
+            }
+            items(memories.orEmpty(), key = { it.id }) { memory ->
+                Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            if (memoria.title.isNotBlank()) Titulo(memoria.title)
-                            if (memoria.content.isNotBlank()) Detalle(memoria.content)
+                            Text(memory.title, color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text(memory.content, color = TextSecondary)
                         }
-                        IconButton(onClick = { porBorrar = memoria }) {
-                            Icon(Icons.Default.Delete, "Borrar recuerdo", tint = TextSecondary)
+                        IconButton(onClick = {
+                            editingId = memory.id
+                            title = memory.title
+                            content = memory.content
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Editar ${memory.title}", tint = NeonCyan)
+                        }
+                        IconButton(onClick = {
+                            if (editingId == memory.id) resetForm()
+                            app.scope.launch { dao.deleteMemory(memory) }
+                        }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Borrar ${memory.title}", tint = NeonCyan)
                         }
                     }
                 }
             }
         }
     }
-
-    if (agregando) {
-        NuevoRecuerdo(
-            alGuardar = { titulo, texto ->
-                asistente.recordar(titulo, texto)
-                agregando = false
-            },
-            alCerrar = { agregando = false }
-        )
-    }
-    porBorrar?.let { memoria ->
-        AlertDialog(
-            onDismissRequest = { porBorrar = null },
-            title = { Text("¿Borrar este recuerdo?") },
-            text = { Text(memoria.title.ifBlank { memoria.content }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    asistente.olvidar(memoria)
-                    porBorrar = null
-                }) { Text("Borrar") }
-            },
-            dismissButton = { TextButton(onClick = { porBorrar = null }) { Text("Cancelar") } }
-        )
-    }
-}
-
-@Composable
-private fun NuevoRecuerdo(alGuardar: (String, String) -> Unit, alCerrar: () -> Unit) {
-    var titulo by rememberSaveable { mutableStateOf("") }
-    var texto by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text("Nuevo recuerdo") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(titulo, { titulo = it }, label = { Text("Título") }, singleLine = true)
-                OutlinedTextField(texto, { texto = it }, label = { Text("Detalle") }, maxLines = 4)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { alGuardar(titulo, texto) }, enabled = titulo.isNotBlank() || texto.isNotBlank()) {
-                Text("Guardar")
-            }
-        },
-        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } }
-    )
 }

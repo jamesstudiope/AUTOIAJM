@@ -1,18 +1,7 @@
 package com.autoiajm.app.ui.screens
 
 import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,185 +11,144 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.autoiajm.app.asistente.AsistenteViewModel
-import com.autoiajm.app.asistente.Voz
+import com.autoiajm.app.app
 import com.autoiajm.app.services.VoiceWakeController
 import com.autoiajm.app.services.VoiceWakeService
+import com.autoiajm.app.speech.SpeechController.Phase
+import com.autoiajm.app.ui.ChatViewModel
+import com.autoiajm.app.ui.components.ErrorText
+import com.autoiajm.app.ui.components.ModuleScaffold
+import com.autoiajm.app.ui.components.Panel
+import com.autoiajm.app.ui.components.rememberPermissionRequest
 import com.autoiajm.app.ui.theme.*
 
 @Composable
-fun VoiceScreen(asistente: AsistenteViewModel) {
+fun VoiceScreen(chat: ChatViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    var pregunta by rememberSaveable { mutableStateOf("") }
-    var respuesta by rememberSaveable { mutableStateOf("") }
-    var hablando by remember { mutableStateOf(false) }
-    var enVoz by remember { mutableStateOf(asistente.ajustes.respuestaEnVoz) }
+    val app = context.app
+    val speech = app.speech
+    val speechState by speech.state.collectAsState()
+    val sending by chat.sending.collectAsState()
+    val chatError by chat.error.collectAsState()
+    val messages by chat.messages.collectAsState()
+    val wakeRequested by app.wakeRequested.collectAsState()
+    val wakeRunning by VoiceWakeService.running.collectAsState()
+    var notice by remember { mutableStateOf<String?>(null) }
+    // Evita que una respuesta tardía empiece a hablar cuando ya se ha salido de la pantalla.
+    val visible = remember { mutableStateOf(true) }
 
-    val voz = remember {
-        Voz(context) {
-            hablando = false
-            VoiceWakeController.reanudar(context)
+    val talk = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO) { granted ->
+        notice = null
+        if (granted) {
+            speech.listen { heard -> chat.send(heard) { reply -> if (visible.value) speech.speak(reply) } }
+        } else {
+            notice = "Falta el permiso de micrófono."
+        }
+    }
+    val enableWake = rememberPermissionRequest(
+        Manifest.permission.RECORD_AUDIO,
+        includeNotifications = true
+    ) { granted ->
+        notice = when {
+            !granted -> "Falta el permiso de micrófono."
+            !speech.isRecognitionAvailable -> "Este teléfono no tiene un servicio de reconocimiento de voz."
+            !VoiceWakeController.start(context) -> "Android no permitió iniciar la escucha."
+            else -> null
+        }
+    }
+
+    LaunchedEffect(wakeRequested) {
+        if (wakeRequested) {
+            app.wakeRequested.value = false
+            if (!sending) talk()
         }
     }
     DisposableEffect(Unit) {
         onDispose {
-            voz.cerrar()
-            VoiceWakeController.reanudar(context)
+            visible.value = false
+            speech.stop()
         }
     }
 
-    val escuchar = rememberLauncherForActivityResult(StartActivityForResult()) { resultado ->
-        val oido = resultado.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (resultado.resultCode != Activity.RESULT_OK || oido.isBlank()) {
-            VoiceWakeController.reanudar(context)
-            return@rememberLauncherForActivityResult
-        }
-        pregunta = oido
-        respuesta = ""
-        asistente.enviar(oido) { texto ->
-            respuesta = texto
-            if (asistente.ajustes.respuestaEnVoz) {
-                hablando = true
-                voz.decir(texto)
-            } else {
-                VoiceWakeController.reanudar(context)
-            }
-        }
-    }
-
-    fun empezar() {
-        voz.callar()
-        hablando = false
-        VoiceWakeController.pausar(context) // El micrófono solo lo puede usar uno a la vez.
-        try {
-            escuchar.launch(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Te escucho…")
-            )
-        } catch (_: ActivityNotFoundException) {
-            respuesta = "Tu celular no tiene reconocimiento de voz. Instala la app de Google desde Play Store."
-            VoiceWakeController.reanudar(context)
-        }
-    }
-
-    LaunchedEffect(asistente.escucharAlAbrir) {
-        if (asistente.escucharAlAbrir) {
-            asistente.escucharAlAbrir = false
-            empezar()
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        FilledIconButton(
-            onClick = {
-                if (hablando) {
-                    voz.callar()
-                    hablando = false
-                    VoiceWakeController.reanudar(context)
-                } else {
-                    empezar()
-                }
-            },
-            enabled = !asistente.pensando,
-            modifier = Modifier.padding(top = 16.dp).size(120.dp),
-            shape = CircleShape
+    ModuleScaffold("Voz", onBack) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                if (hablando) Icons.Default.Stop else Icons.Default.Mic,
-                if (hablando) "Callar" else "Hablar",
-                Modifier.size(56.dp)
+            Spacer(Modifier.height(16.dp))
+            val busy = speechState.phase != Phase.IDLE
+            FilledIconButton(
+                enabled = !sending,
+                onClick = { if (busy) speech.stop() else talk() },
+                shape = CircleShape,
+                modifier = Modifier.size(112.dp)
+            ) {
+                Icon(
+                    if (busy) Icons.Default.Stop else Icons.Default.Mic,
+                    contentDescription = if (busy) "Detener" else "Hablar",
+                    modifier = Modifier.size(48.dp)
+                )
+            }
+            Text(
+                when {
+                    sending -> "Pensando…"
+                    speechState.phase == Phase.LISTENING -> speechState.partial.ifBlank { "Te escucho…" }
+                    speechState.phase == Phase.SPEAKING -> "Respondiendo…"
+                    else -> "Toca para hablar"
+                },
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
             )
+            (notice ?: speechState.error ?: chatError.takeIf { !sending })?.let { ErrorText(it) }
+
+            messages.takeLast(2).forEach { message ->
+                Panel {
+                    Text(if (message.isUser) "Tú" else "AUTOIAJM", color = NeonCyan)
+                    Text(message.text, color = TextPrimary)
+                }
+            }
+
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Palabra clave", color = TextPrimary)
+                        Text(
+                            "Di «Oye James» u «Hola auto» para hablar sin tocar el teléfono.",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = wakeRunning,
+                        onCheckedChange = { if (it) enableWake() else VoiceWakeController.stop(context) }
+                    )
+                }
+                Text(
+                    "Mantiene el micrófono activo y gasta más batería. En algunos teléfonos suena un " +
+                        "aviso cada vez que se reinicia la escucha.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (wakeRunning && !Settings.canDrawOverlays(context)) {
+                    Text(
+                        "Sin el permiso de superposición (en Ajustes), al oír la palabra clave verás una " +
+                            "notificación en lugar de abrirse la app.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
-        Text(
-            when {
-                asistente.pensando -> "Pensando…"
-                hablando -> "Toca para callar"
-                else -> "Toca y habla"
-            },
-            color = TextPrimary,
-            textAlign = TextAlign.Center
-        )
-        if (pregunta.isNotEmpty()) Tarjeta(Modifier.fillMaxWidth(), ElectricBlue) {
-            Detalle("Te escuché")
-            Text(pregunta)
-        }
-        if (respuesta.isNotEmpty()) Tarjeta(Modifier.fillMaxWidth()) {
-            Detalle("Respuesta")
-            Text(respuesta)
-        }
-        Opcion("Responder en voz alta", null, enVoz) {
-            enVoz = it
-            asistente.ajustes.respuestaEnVoz = it
-            if (!it) voz.callar()
-        }
-        PalabraClave()
     }
 }
-
-/** Interruptor de VoiceWakeService: la app escucha aunque esté en segundo plano. */
-@Composable
-private fun PalabraClave() {
-    val context = LocalContext.current
-    var aviso by remember { mutableStateOf("") }
-
-    fun encender() {
-        aviso = when {
-            !SpeechRecognizer.isRecognitionAvailable(context) -> "Tu celular no tiene reconocimiento de voz."
-            !VoiceWakeController.hasRequiredPermissions(context) -> "Falta el permiso del micrófono o de avisos."
-            !Settings.canDrawOverlays(context) -> {
-                abrirPermisoDeVentana(context)
-                "Activa AUTOIAJM en «Mostrar sobre otras apps», vuelve y enciéndelo otra vez."
-            }
-            VoiceWakeController.encender(context) -> ""
-            else -> "Android no dejó empezar a escuchar. Intenta otra vez."
-        }
-    }
-
-    val permisos = rememberLauncherForActivityResult(RequestMultiplePermissions()) { encender() }
-    Opcion(
-        "Activar diciendo «Oye James»",
-        "Escucha todo el tiempo mientras esté encendido y gasta más batería. Verás un aviso fijo arriba.",
-        VoiceWakeService.activo
-    ) { prender ->
-        when {
-            !prender -> {
-                VoiceWakeController.stop(context)
-                aviso = ""
-            }
-            VoiceWakeController.hasRequiredPermissions(context) -> encender()
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-                permisos.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
-            else -> permisos.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-        }
-    }
-    if (aviso.isNotEmpty()) Text(aviso, color = MaterialTheme.colorScheme.error)
-}
-
-private fun abrirPermisoDeVentana(context: Context) = context.startActivity(
-    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
-)
-
-@Composable
-private fun Opcion(nombre: String, detalle: String?, encendida: Boolean, alCambiar: (Boolean) -> Unit) =
-    Tarjeta(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Titulo(nombre)
-                if (detalle != null) Detalle(detalle)
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(encendida, alCambiar)
-        }
-    }

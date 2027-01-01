@@ -8,7 +8,7 @@ plugins {
 val numero = System.getenv("NUMERO_VERSION")?.toInt() ?: 1
 val llave: String? = System.getenv("LLAVE_ARCHIVO")
 // Las pruebas ponen aquí un Gemini de mentira.
-val gemini = findProperty("gemini") ?: "https://generativelanguage.googleapis.com"
+val gemini = findProperty("gemini") ?: "https://generativelanguage.googleapis.com/"
 
 android {
     namespace = "com.autoiajm.app"
@@ -56,6 +56,10 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -66,8 +70,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.navigation:navigation-compose:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
 
     // Room
     val roomVersion = "2.6.1"
@@ -75,7 +80,14 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    // WorkManager & DataStore
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // Retrofit + OkHttp
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test:core:1.6.1")
 }

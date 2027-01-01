@@ -12,13 +12,21 @@ data class MemoryEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "chat_messages")
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val isUser: Boolean,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface MemoryDao {
     @Query("SELECT * FROM memories ORDER BY timestamp DESC")
     fun getAllMemories(): Flow<List<MemoryEntity>>
 
-    @Query("SELECT * FROM memories ORDER BY timestamp DESC LIMIT :cuantas")
-    suspend fun ultimas(cuantas: Int): List<MemoryEntity>
+    @Query("SELECT * FROM memories ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<MemoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMemory(memory: MemoryEntity)
@@ -27,18 +35,33 @@ interface MemoryDao {
     suspend fun deleteMemory(memory: MemoryEntity)
 }
 
-@Database(entities = [MemoryEntity::class], version = 1, exportSchema = false)
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_messages ORDER BY id")
+    fun getAll(): Flow<List<ChatMessageEntity>>
+
+    /** Los más recientes primero. */
+    @Query("SELECT * FROM chat_messages ORDER BY id DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<ChatMessageEntity>
+
+    @Insert
+    suspend fun insert(message: ChatMessageEntity)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun clear()
+}
+
+@Database(
+    entities = [MemoryEntity::class, ChatMessageEntity::class],
+    version = 1,
+    exportSchema = false
+)
 abstract class AutoIajmDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
+    abstract fun chatDao(): ChatDao
 
     companion object {
-        @Volatile
-        private var unica: AutoIajmDatabase? = null
-
-        fun abrir(context: Context): AutoIajmDatabase = unica ?: synchronized(this) {
-            unica ?: Room.databaseBuilder(
-                context.applicationContext, AutoIajmDatabase::class.java, "autoiajm.db"
-            ).build().also { unica = it }
-        }
+        fun create(context: Context): AutoIajmDatabase =
+            Room.databaseBuilder(context, AutoIajmDatabase::class.java, "autoiajm.db").build()
     }
 }

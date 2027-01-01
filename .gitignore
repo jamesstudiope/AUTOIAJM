@@ -1,5 +1,11 @@
 .gradle/
+.idea/
+.kotlin/
 build/
 local.properties
-pruebas/pantallas/
+*.apk
+*.jks
+*.keystore
 __pycache__/
+.venv/
+pruebas/pantallas/
