@@ -2,7 +2,9 @@ package com.autoiajm.app
 
 import com.autoiajm.app.speech.forSpeech
 import com.autoiajm.app.speech.isFarewell
+import com.autoiajm.app.speech.isNo
 import com.autoiajm.app.speech.isRepeat
+import com.autoiajm.app.speech.isYes
 import com.autoiajm.app.speech.wakeCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +45,16 @@ class KeywordsTest {
         assertTrue(isRepeat("¿Qué dijiste?"))
         assertTrue(isRepeat("Repite"))
         assertFalse(isRepeat("repite conmigo esta oración"))
+    }
+
+    @Test
+    fun `solo confirma con un si claro`() {
+        listOf("Sí", "sí, envíalo", "Sí por favor", "dale", "de acuerdo", "ok hazlo").forEach { assertTrue(it, isYes(it)) }
+        listOf("", "no", "sí, pero cámbialo", "no lo envíes", "por favor", "quizás sí", "ya").forEach {
+            assertFalse(it, isYes(it))
+        }
+        listOf("no", "No gracias", "no lo envíes", "cancela", "mejor no").forEach { assertTrue(it, isNo(it)) }
+        listOf("no, dile que mañana", "gracias", "sí").forEach { assertFalse(it, isNo(it)) }
     }
 
     @Test

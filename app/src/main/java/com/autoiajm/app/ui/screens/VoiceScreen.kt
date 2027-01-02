@@ -20,6 +20,7 @@ import com.autoiajm.app.ui.ChatViewModel
 import com.autoiajm.app.ui.components.ErrorText
 import com.autoiajm.app.ui.components.Hint
 import com.autoiajm.app.ui.components.ModuleScaffold
+import com.autoiajm.app.ui.components.OrdersPanel
 import com.autoiajm.app.ui.components.Panel
 import com.autoiajm.app.ui.components.RobotFace
 import com.autoiajm.app.ui.components.WakePanel
@@ -81,6 +82,7 @@ fun VoiceScreen(chat: ChatViewModel, onBack: () -> Unit) {
                     Step.LISTENING -> speechState.partial.ifBlank { "Te escucho…" }
                     Step.THINKING -> "Pensando…"
                     Step.SPEAKING -> "Hablando…"
+                    Step.ACTING -> "Haciéndolo…"
                     Step.OFF -> "Toca y conversamos"
                 },
                 color = TextPrimary,
@@ -103,6 +105,7 @@ fun VoiceScreen(chat: ChatViewModel, onBack: () -> Unit) {
             }
 
             WakePanel()
+            OrdersPanel()
 
             Panel {
                 Text("Mientras conversamos", color = TextPrimary)

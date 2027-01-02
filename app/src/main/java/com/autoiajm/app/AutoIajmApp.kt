@@ -2,6 +2,9 @@ package com.autoiajm.app
 
 import android.app.Application
 import android.content.Context
+import com.autoiajm.app.assistant.Assistant
+import com.autoiajm.app.assistant.PhoneActions
+import com.autoiajm.app.automation.AutomationPlanner
 import com.autoiajm.app.automation.AutomationRunner
 import com.autoiajm.app.data.ChatRepository
 import com.autoiajm.app.data.local.AppPreferences
@@ -23,8 +26,17 @@ class AutoIajmApp : Application() {
     val gemini by lazy { GeminiClient(preferences) }
     val chat by lazy { ChatRepository(database.chatDao(), database.memoryDao(), gemini) }
     val speech by lazy { SpeechController(this) }
-    val conversation by lazy { Conversation(scope, speech, chat) }
+    val conversation by lazy { Conversation(scope, speech, assistant) }
     val automation by lazy { AutomationRunner(scope) }
+    val assistant by lazy {
+        Assistant(
+            chat, database.memoryDao(), AutomationPlanner(gemini),
+            PhoneActions(this, automation, isAppVisible = { isVisible })
+        )
+    }
+
+    /** La pantalla de la app está a la vista. */
+    var isVisible = false
 
     /** Ruta que un servicio o una notificación ha pedido abrir. */
     val pendingRoute = MutableStateFlow<String?>(null)

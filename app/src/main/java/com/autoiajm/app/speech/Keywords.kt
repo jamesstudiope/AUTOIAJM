@@ -17,6 +17,13 @@ private val FAREWELL_FILLERS = setOf("ya", "bueno", "ok", "gracias", "muchas", "
 
 private val REPEATS = setOf("repite", "repitelo", "repiteme", "otra vez", "que dijiste", "como dijiste")
 
+private val YES = setOf(
+    "si", "claro", "dale", "ok", "okay", "hazlo", "correcto", "confirmo", "adelante", "acuerdo",
+    "envialo", "enviaselo", "mandalo", "mandaselo"
+)
+private val YES_FILLERS = setOf("por", "favor", "de", "ya", "esta", "bien", "supuesto", "james")
+private val NO = setOf("no", "cancela", "cancelar", "cancelalo", "olvidalo", "dejalo", "mejor", "gracias", "lo", "envies", "mandes", "hagas")
+
 private val NOT_WORD = "[^\\p{L}\\p{N}]".toRegex()
 private val NOT_SPOKEN = "[*#_`~|]|[\\p{So}\\uFE0F\\u200D]".toRegex()
 private val SPACES = "\\s+".toRegex()
@@ -53,6 +60,13 @@ fun isFarewell(text: String): Boolean =
     cleanPhrase(text).filterNot { it in FAREWELL_FILLERS }.joinToString(" ") in FAREWELLS
 
 fun isRepeat(text: String): Boolean = cleanPhrase(text).joinToString(" ") in REPEATS
+
+/** Solo una confirmación clara: «sí, pero cámbialo» no lo es. */
+fun isYes(text: String): Boolean =
+    cleanPhrase(text).let { words -> words.any { it in YES } && words.all { it in YES || it in YES_FILLERS } }
+
+fun isNo(text: String): Boolean =
+    cleanPhrase(text).let { words -> words.any { it in NO - "gracias" - "mejor" - "lo" } && words.all { it in NO } }
 
 /** Quita lo que suena mal leído en voz alta: emojis y signos de formato. */
 fun forSpeech(text: String): String = text.replace(NOT_SPOKEN, "").trim()

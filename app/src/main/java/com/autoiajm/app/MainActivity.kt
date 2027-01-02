@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.autoiajm.app.services.VoiceWakeController
 import com.autoiajm.app.services.VoiceWakeService
+import com.autoiajm.app.speech.Conversation
 import com.autoiajm.app.ui.navigation.AutoIajmNavHost
 import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.AutoIajmTheme
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.isVisible = true
         // Android no deja encender el micrófono en segundo plano: se retoma al abrir la app.
         if (app.preferences.wakeEnabled && VoiceWakeController.hasMicPermission(this)) {
             VoiceWakeController.start(this)
@@ -53,8 +55,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Sin la palabra clave activa, la app no usa el micrófono cuando no se ve.
-        if (!VoiceWakeService.running.value && !isChangingConfigurations) app.conversation.stop()
+        app.isVisible = false
+        // Sin la palabra clave activa, la app no usa el micrófono cuando no se ve. Si se está cumpliendo
+        // una orden en otra app, la charla termina sola al acabar.
+        val acting = app.conversation.state.value.step == Conversation.Step.ACTING
+        if (!VoiceWakeService.running.value && !acting && !isChangingConfigurations) app.conversation.stop()
     }
 
     private fun handleIntent(intent: Intent?) {

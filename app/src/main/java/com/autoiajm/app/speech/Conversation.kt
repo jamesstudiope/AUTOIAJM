@@ -1,6 +1,7 @@
 package com.autoiajm.app.speech
 
-import com.autoiajm.app.data.ChatRepository
+import com.autoiajm.app.assistant.Assistant
+import com.autoiajm.app.assistant.Outcome
 import com.autoiajm.app.data.remote.GeminiException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -9,16 +10,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Charla por voz: escucha, piensa, contesta hablando y vuelve a escuchar hasta que el usuario se
+ * Charla por voz: escucha, piensa, contesta hablando, cumple lo que se le pide y vuelve a escuchar hasta que el usuario se
  * despide o deja de hablar. Funciona también sin ninguna pantalla abierta, mientras la palabra
  * clave mantenga el micrófono. Todos los métodos deben llamarse desde el hilo principal.
  */
 class Conversation(
     private val scope: CoroutineScope,
     private val speech: SpeechController,
-    private val chat: ChatRepository
+    private val assistant: Assistant
 ) {
-    enum class Step { OFF, LISTENING, THINKING, SPEAKING }
+    enum class Step { OFF, LISTENING, THINKING, SPEAKING, ACTING }
 
     data class State(val step: Step = Step.OFF, val error: String? = null) {
         val active get() = step != Step.OFF
@@ -70,13 +71,23 @@ class Conversation(
         _state.value = State(Step.THINKING)
         job = scope.launch {
             try {
-                chat.addUserMessage(text)
-                lastReply = chat.reply(spoken = true)
-                say(lastReply, ::listen)
+                val answer = assistant.ask(text, spoken = true)
+                lastReply = answer.text
+                say(answer.text) { answer.perform?.let(::act) ?: listen() }
             } catch (e: GeminiException) {
                 val message = e.message.orEmpty()
                 say(message) { end(message) }
             }
+        }
+    }
+
+    private fun act(perform: suspend () -> Outcome) {
+        _state.value = State(Step.ACTING)
+        job = scope.launch {
+            val outcome = perform()
+            // Si la acción ha abierto otra app, seguir escuchando estorbaría.
+            val next = { if (outcome.leaves) end() else listen() }
+            if (outcome.text.isEmpty()) next() else say(outcome.text, next)
         }
     }
 
@@ -98,6 +109,7 @@ class Conversation(
     private fun end(error: String? = null) {
         job?.cancel()
         job = null
+        assistant.cancelPending()
         _state.value = State(error = error)
         speech.stop() // Devuelve el micrófono a la palabra clave.
     }

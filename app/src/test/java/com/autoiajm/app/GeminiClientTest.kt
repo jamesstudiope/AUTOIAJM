@@ -84,9 +84,9 @@ class GeminiClientTest {
         enqueue("""{"candidates":[{"content":{"parts":[{"text":"Hola"}]}}]}""")
         enqueue("""{"candidates":[{"content":{"parts":[{"text":"Adiós"}]}}]}""")
         chat.addUserMessage("uno")
-        chat.reply()
+        chat.addReply(chat.reply().text)
         chat.addUserMessage("dos")
-        chat.reply()
+        chat.addReply(chat.reply().text)
 
         server.takeRequest()
         val body = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject

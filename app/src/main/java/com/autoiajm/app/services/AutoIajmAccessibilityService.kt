@@ -12,12 +12,14 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.autoiajm.app.automation.AutomationStep
 import com.autoiajm.app.automation.StepAction
+import com.autoiajm.app.automation.findApp
 import com.autoiajm.app.automation.matchScore
+import com.autoiajm.app.automation.normalizeText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Ejecuta en pantalla los pasos que el usuario ha aprobado en la sección «Auto». */
+/** Ejecuta en pantalla los pasos que el usuario ha aprobado, en la sección «Auto» o de palabra. */
 class AutoIajmAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
@@ -76,14 +78,7 @@ class AutoIajmAccessibilityService : AccessibilityService() {
     }
 
     private fun openApp(name: String): String? {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val match = packageManager.queryIntentActivities(launcher, 0)
-            .map { it to matchScore(it.loadLabel(packageManager), name) }
-            .filter { it.second > 0 }
-            .maxByOrNull { it.second }
-            ?.first ?: return "no encuentro ninguna app llamada «$name»."
-        val intent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
-            ?: return "no se puede abrir «$name»."
+        val intent = findApp(this, name) ?: return "no encuentro ninguna app llamada «$name»."
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return null
     }
@@ -97,6 +92,29 @@ class AutoIajmAccessibilityService : AccessibilityService() {
         val clickable = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
         return clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true || tapCenter(node)
     }
+
+    /**
+     * Pulsa Enviar en [app] cuando [message] ya está escrito. Devuelve true solo si después el mensaje
+     * ha salido del campo de texto.
+     */
+    suspend fun pressSend(app: String, message: String): Boolean {
+        val expected = normalizeText(message)
+        fun nodes() = if (rootInActiveWindow?.packageName == app) visibleNodes() else emptyList()
+        fun isWritten() = nodes().any { it.isEditable && normalizeText(it.text).contains(expected) }
+
+        val pressed = retry("") {
+            isWritten() && nodes()
+                .filter { it.isEnabled && it.isClickable && !it.isEditable }
+                .firstOrNull { it.viewIdResourceName == "$app:id/send" || it.saysSend() }
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        } == null
+        return pressed && retry("") { nodes().any { it.isEditable } && !isWritten() } == null
+    }
+
+    private fun AccessibilityNodeInfo.saysSend(): Boolean =
+        listOf(contentDescription, text).any { label ->
+            normalizeText(label).let { it.startsWith("enviar") || it.startsWith("send ") || it == "send" }
+        }
 
     private fun tapCenter(node: AccessibilityNodeInfo): Boolean {
         val bounds = Rect().also(node::getBoundsInScreen)

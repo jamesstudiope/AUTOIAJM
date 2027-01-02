@@ -135,6 +135,16 @@ def conversar(frase, pregunta=None):
     esperar("se lo pregunta a Gemini", lambda: (pregunta or frase) in gemini_de_mentira.preguntas, 15)
 
 
+def crear_contacto(nombre, numero):
+    tabla = "content insert --uri content://com.android.contacts/"
+    shell(tabla + "raw_contacts --bind account_type:n: --bind account_name:n:")
+    fila = re.findall(r"_id=(\d+)", shell("content query --uri content://com.android.contacts/raw_contacts --projection _id"))[-1]
+    datos = f"data --bind raw_contact_id:i:{fila} --bind mimetype:s:vnd.android.cursor.item/"
+    shell(tabla + datos + f"name --bind data1:s:'{nombre}'")
+    shell(tabla + datos + f"phone_v2 --bind data1:s:{numero} --bind data2:i:2")
+    print(shell("content query --uri content://com.android.contacts/data/phones --projection display_name:data1"))
+
+
 def probar():
     print(adb("install", "-r", str(APK)))
     shell("settings put system font_scale 1.3")  # Mucha gente usa la letra grande.
@@ -279,6 +289,35 @@ def probar():
     volver()
     se_ve("Tarea completada.")
     tocar("Volver")
+
+    # Órdenes de palabra, con la app fuera de la vista. Aquí no se lee la pantalla: eso apaga la accesibilidad.
+    shell(f"pm grant {APP} android.permission.READ_CONTACTS")
+    crear_contacto("María Prueba", "999888777")
+    shell("input keyevent HOME")
+    time.sleep(4)
+    conversar("oye james abre los ajustes", "abre los ajustes")
+    esperar("abre la app pedida", lambda: "com.android.settings" in delante(), 15)
+    time.sleep(3)
+    shell("input keyevent HOME")
+    conversar("oye james pon una alarma", "pon una alarma")
+    esperar("pone la alarma", lambda: "7:30" in shell("settings get system next_alarm_formatted"), 15)
+    conversar("dile que tardo un poco")
+    decir("no")
+    conversar("dile que ya llego")
+    decir("sí")
+    esperar("el mensaje sale", lambda: "Ya llego" in shell("content query --uri content://sms --projection body"), 40)
+    foto("13-mensaje")
+    assert "Tardo" not in shell("content query --uri content://sms --projection body"), "sin un «sí» no se envía"
+    time.sleep(5)
+    shell("input keyevent HOME")
+    conversar("oye james baja en los ajustes", "baja en los ajustes")
+    decir("sí, hazlo")
+    esperar("hace la tarea", lambda: "com.android.settings" in delante(), 15)
+    time.sleep(8)
+    volver()
+    se_ve("Mensaje enviado a María Prueba.")
+    se_ve("Tarea completada.")
+    foto("14-ordenes")
 
     # Sin Gemini: se explica, no se cierra.
     servidor.shutdown()

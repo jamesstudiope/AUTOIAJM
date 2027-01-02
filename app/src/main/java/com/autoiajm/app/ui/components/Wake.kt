@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.autoiajm.app.app
+import com.autoiajm.app.assistant.hasContactsPermission
+import com.autoiajm.app.services.AutoIajmAccessibilityService
 import com.autoiajm.app.services.VoiceWakeController
 import com.autoiajm.app.services.VoiceWakeService
 import com.autoiajm.app.ui.theme.*
@@ -88,14 +90,15 @@ fun WakePanel() {
                 }
             }
             if (!canOverlay) {
-                Step("Opcional, para que además se abra la pantalla:", "Permitir superposición") {
+                Step("Para abrir apps cuando me lo pidas fuera de aquí:", "Permitir superposición") {
                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, context.packageUri()))
                 }
             }
             if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) {
                 Step(
-                    "En Xiaomi, Redmi y POCO, entra además a la información de la app, activa «Inicio automático» " +
-                        "y en «Ahorro de batería» elige «Sin restricciones».",
+                    "En Xiaomi, Redmi y POCO, entra además a la información de la app, activa «Inicio automático», " +
+                        "en «Ahorro de batería» elige «Sin restricciones» y en «Otros permisos» permite abrir " +
+                        "ventanas en segundo plano.",
                     "Información de la app"
                 ) {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, context.packageUri()))
@@ -106,6 +109,31 @@ fun WakePanel() {
             "Mantiene el micrófono activo y gasta más batería. En algunos teléfonos suena un aviso cada vez " +
                 "que se reinicia la escucha."
         )
+    }
+}
+
+/** Ejemplos de órdenes y los permisos que necesitan. */
+@Composable
+fun OrdersPanel() {
+    val context = LocalContext.current
+    val accessibility by AutoIajmAccessibilityService.instance.collectAsState()
+    var contacts by remember { mutableStateOf(hasContactsPermission(context)) }
+    val askContacts = rememberPermissionRequest(Manifest.permission.READ_CONTACTS) { contacts = it }
+
+    Panel {
+        Text("Pídeme que haga cosas", color = TextPrimary)
+        Hint("«Abre YouTube», «Pon una alarma a las 7», «Dile a mamá por WhatsApp que ya llego».")
+        Hint("Antes de enviar un mensaje te lo leo y espero tu «sí».")
+        if (!contacts) {
+            Step("Para escribir a alguien por su nombre:", "Permitir contactos", askContacts)
+        }
+        if (accessibility == null) {
+            Step(
+                "Para tocar «Enviar» y hacer tareas en otras apps por ti. Si sale como «Ajuste restringido», ve a la " +
+                    "información de la app → menú ⋮ → Permitir ajustes restringidos:",
+                "Activar Accesibilidad"
+            ) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
     }
 }
 

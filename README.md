@@ -9,6 +9,8 @@ Asistente personal para Android (10 o superior) que usa la API de Gemini.
   hasta que te despides («adiós», «eso es todo») o dejas de hablar. «Repite» lo dice otra vez.
   Opcionalmente, empieza con «Oye James» u «Hola auto», también con la app fuera de la vista o con
   la pantalla apagada. Para eso hay que encender «Responder fuera de la app» en la pantalla Voz.
+- **Órdenes**: por voz o por escrito, abre apps, pone alarmas, busca, llama y envía mensajes por WhatsApp o
+  SMS. Antes de enviar lee el mensaje y espera un «sí». Necesita los permisos de Contactos y Accesibilidad.
 - **Visión**: hace una captura de pantalla y responde preguntas sobre ella.
 - **Auto**: convierte una orden en pasos, que revisas antes de que se ejecuten en otras apps.
 - **Memoria**: datos que el asistente tiene en cuenta en el chat.
