@@ -19,7 +19,6 @@ class EscuchaDeMentira : RecognitionService() {
 
     override fun onStartListening(intent: Intent, listener: Callback) {
         val mio = ++turno
-        android.util.Log.i("AUTOIAJM", "oreja $mio empieza") // TEMPORAL
         listener.readyForSpeech(Bundle())
         thread {
             val limite = System.currentTimeMillis() + 4_000
@@ -30,7 +29,6 @@ class EscuchaDeMentira : RecognitionService() {
                     frase = runCatching { URL(BuildConfig.GEMINI_URL + "frase").readText() }.getOrDefault("")
                 }
             }
-            android.util.Log.i("AUTOIAJM", "oreja $mio de $turno: $frase") // TEMPORAL
             handler.post { if (mio == turno) contestar(listener, frase) }
         }
     }
@@ -50,7 +48,6 @@ class EscuchaDeMentira : RecognitionService() {
     }
 
     override fun onCancel(listener: Callback) {
-        android.util.Log.i("AUTOIAJM", "oreja cancela $turno") // TEMPORAL
         turno++
     }
 

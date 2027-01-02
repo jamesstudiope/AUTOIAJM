@@ -25,11 +25,6 @@ def shell(orden):
 
 def foto(nombre):
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", texto=False))
-    import base64, io  # TEMPORAL
-    from PIL import Image
-    im = Image.open(FOTOS / f"{nombre}.png").convert("RGB"); im.thumbnail((460, 1000))
-    b = io.BytesIO(); im.save(b, "JPEG", quality=70)
-    print("FOTO", nombre, base64.b64encode(b.getvalue()).decode(), flush=True)
 
 
 def pantalla():
@@ -115,6 +110,18 @@ def decir(frase):
     """Le habla al celular y espera a que lo oiga."""
     gemini_de_mentira.frases.put(frase)
     esperar(f"oye «{frase}»", gemini_de_mentira.frases.empty, 40)
+
+
+def tocar_con_accesibilidad(zona):
+    """Leer la pantalla apaga un momento la accesibilidad y sale un aviso que empuja todo hacia abajo."""
+    vistas = pantalla()
+    aviso = next((v[4][1] for v in vistas if v[0] == "Activa el servicio de accesibilidad"), None)
+    casilla = next(v[4][1] for v in vistas if v[3].endswith("EditText"))
+    sobra = casilla - aviso if aviso else 0
+    time.sleep(5)
+    x1, y1, x2, y2 = zona
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2 - sobra}")
+    time.sleep(1)
 
 
 def conversar(frase, pregunta=None):
@@ -233,18 +240,12 @@ def probar():
     shell(f"settings put secure enabled_accessibility_services {APP}/{APP}.services.AutoIajmAccessibilityService")
     shell("settings put secure accessibility_enabled 1")
     tocar("Tarea")
-    escribir("abre los ajustes")
+    se_ve("Preparar pasos")
+    tocar_con_accesibilidad(next(v[4] for v in pantalla() if v[3].endswith("EditText")))
+    shell("input text 'abre%slos%sajustes'")
     quitar_teclado()
-    tocar("Preparar pasos")
-    x1, y1, x2, y2 = se_ve("Ejecutar")
-    # Leer la pantalla apaga un momento la accesibilidad y sale un aviso que empuja todo hacia abajo.
-    vistas = pantalla()
-    aviso = next((v[4][1] for v in vistas if v[0] == "Activa el servicio de accesibilidad"), None)
-    casilla = next(v[4][1] for v in vistas if v[3].endswith("EditText"))
-    sobra = casilla - aviso if aviso else 0
-    time.sleep(6)
-    foto("11-auto")
-    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2 - sobra}")
+    tocar_con_accesibilidad(se_ve("Preparar pasos"))
+    tocar_con_accesibilidad(se_ve("Ejecutar"))
     esperar("Auto abre los ajustes", lambda: "com.android.settings" in delante())
     time.sleep(4)
     volver()
@@ -256,9 +257,7 @@ def probar():
     servidor.server_close()
     enviar("hola otra vez")
     se_ve("No se pudo conectar con Gemini", exacto=False)
-    foto("12-sin-conexion")
-    todo = adb("logcat", "-d", "-v", "time", texto=False).decode(errors="replace").splitlines()  # TEMPORAL
-    print("\n".join(l for l in todo if "I/AUTOIAJM" in l))  # TEMPORAL
+    foto("11-sin-conexion")
     assert "FATAL" not in shell("logcat -d -b crash"), shell("logcat -d -b crash")[-3000:]
     print("TODO BIEN")
 
