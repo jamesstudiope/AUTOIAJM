@@ -25,10 +25,6 @@ def shell(orden):
 
 def foto(nombre):
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", texto=False))
-    import base64, io  # TEMPORAL
-    from PIL import Image  # TEMPORAL
-    im = Image.open(FOTOS / f"{nombre}.png").convert("RGB"); im.thumbnail((460, 1000)); b = io.BytesIO(); im.save(b, "JPEG", quality=70)  # TEMPORAL
-    print("FOTO", nombre, base64.b64encode(b.getvalue()).decode(), flush=True)  # TEMPORAL
 
 
 def pantalla():
