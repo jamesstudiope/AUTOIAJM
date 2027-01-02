@@ -59,9 +59,6 @@ def esperar(que, condicion, segundos=25):
             return valor
         time.sleep(0.5)
     foto("fallo")
-    import base64  # TEMPORAL
-    shell("screencap -p /sdcard/f.png")  # TEMPORAL
-    print("FOTO fallo", base64.b64encode(adb("exec-out", "screencap", "-p", texto=False)).decode())  # TEMPORAL
     print("DELANTE", delante())
     print("SE VE", [v[:3] for v in pantalla() if any(v[:3])])
     print(shell("logcat -d -b crash -t 80"))

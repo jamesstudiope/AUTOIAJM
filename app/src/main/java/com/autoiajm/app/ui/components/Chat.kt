@@ -41,9 +41,12 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
     val listState = rememberLazyListState()
     val extraItem = sending || error != null
 
-    LaunchedEffect(messages.size, extraItem) {
+    // También cambia al abrir o cerrar el teclado: sin volver a bajar, lo último quedaría fuera de la vista.
+    val height by remember { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+
+    LaunchedEffect(messages.size, sending, error, height) {
         val count = messages.size + if (extraItem) 1 else 0
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        if (count > 0) listState.scrollToItem(count - 1)
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
