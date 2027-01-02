@@ -5,6 +5,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val numero = System.getenv("NUMERO_VERSION")?.toInt() ?: 1
+val llave: String? = System.getenv("LLAVE_ARCHIVO")
+// Las pruebas ponen aquí un Gemini de mentira.
+val gemini = findProperty("gemini") ?: "https://generativelanguage.googleapis.com/"
+
 android {
     namespace = "com.autoiajm.app"
     compileSdk = 35
@@ -13,12 +18,23 @@ android {
         applicationId = "com.autoiajm.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = numero
+        versionName = "1.$numero"
+        buildConfigField("String", "GEMINI_URL", "\"$gemini\"")
+    }
+
+    signingConfigs {
+        if (llave != null) create("publicar") {
+            storeFile = file(llave)
+            storePassword = System.getenv("LLAVE_CLAVE")
+            keyAlias = "autoiajm"
+            keyPassword = System.getenv("LLAVE_CLAVE")
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("publicar")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -38,6 +54,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

@@ -41,9 +41,12 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
     val listState = rememberLazyListState()
     val extraItem = sending || error != null
 
-    LaunchedEffect(messages.size, extraItem) {
+    // También cambia al abrir o cerrar el teclado: sin volver a bajar, lo último quedaría fuera de la vista.
+    val height by remember { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+
+    LaunchedEffect(messages.size, sending, error, height) {
         val count = messages.size + if (extraItem) 1 else 0
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        if (count > 0) listState.scrollToItem(count - 1)
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -68,29 +71,30 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
                         Text("Escribe o dicta tu primer mensaje.", color = TextSecondary, fontSize = 13.sp)
                     }
                 }
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(messages, key = { it.id }) { ChatBubble(it) }
-                if (sending) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Pensando…", color = TextSecondary, fontSize = 12.sp)
-                        }
-                    }
-                } else {
-                    error?.let { message ->
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages, key = { it.id }) { ChatBubble(it) }
+                    if (sending) {
                         item {
-                            Column {
-                                ErrorText(message)
-                                if (messages.lastOrNull()?.isUser == true) {
-                                    TextButton(onClick = chat::retry) { Text("Reintentar") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Pensando…", color = TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        error?.let { message ->
+                            item {
+                                Column {
+                                    ErrorText(message)
+                                    if (messages.lastOrNull()?.isUser == true) {
+                                        TextButton(onClick = chat::retry) { Text("Reintentar") }
+                                    }
                                 }
                             }
                         }
@@ -105,7 +109,8 @@ fun ChatPanel(chat: ChatViewModel, onOpenSettings: () -> Unit, modifier: Modifie
 /** [onSend] devuelve true si el mensaje se ha aceptado. */
 @Composable
 private fun ChatInputBar(sending: Boolean, onSend: (String) -> Boolean) {
-    val speech = LocalContext.current.app.speech
+    val app = LocalContext.current.app
+    val speech = app.speech
     val speechState by speech.state.collectAsState()
     val listening = speechState.phase == SpeechController.Phase.LISTENING
     var text by rememberSaveable { mutableStateOf("") }
@@ -125,6 +130,7 @@ private fun ChatInputBar(sending: Boolean, onSend: (String) -> Boolean) {
     val startDictation = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO) { granted ->
         if (granted) {
             dictationError = null
+            app.conversation.stop()
             speech.listen { text = listOf(text.trim(), it).filter(String::isNotEmpty).joinToString(" ") }
             dictating = speech.state.value.phase == SpeechController.Phase.LISTENING
             if (!dictating) dictationError = speech.state.value.error

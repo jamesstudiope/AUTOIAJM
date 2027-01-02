@@ -1,5 +1,6 @@
 package com.autoiajm.app.data.remote
 
+import com.autoiajm.app.BuildConfig
 import com.autoiajm.app.data.local.AppPreferences
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -16,7 +17,7 @@ class GeminiException(message: String) : Exception(message)
 
 class GeminiClient(
     private val preferences: AppPreferences,
-    baseUrl: String = "https://generativelanguage.googleapis.com/"
+    baseUrl: String = BuildConfig.GEMINI_URL
 ) {
     private val service: GeminiApiService = Retrofit.Builder()
         .baseUrl(baseUrl)

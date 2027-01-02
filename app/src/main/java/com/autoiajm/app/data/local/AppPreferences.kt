@@ -15,6 +15,11 @@ class AppPreferences(context: Context) {
     )
     val model: StateFlow<String> = _model
 
+    /** El usuario quiere que la app espere la palabra clave. */
+    var wakeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WAKE, false)
+        set(value) = prefs.edit().putBoolean(KEY_WAKE, value).apply()
+
     fun saveGemini(apiKey: String, model: String) {
         val cleanKey = apiKey.trim()
         val cleanModel = model.trim().removePrefix("models/").ifBlank { DEFAULT_MODEL }
@@ -26,6 +31,7 @@ class AppPreferences(context: Context) {
     companion object {
         const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
         private const val KEY_API = "gemini_api_key"
+        private const val KEY_WAKE = "wake_enabled"
         private const val KEY_MODEL = "gemini_model"
     }
 }

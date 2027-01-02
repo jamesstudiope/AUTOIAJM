@@ -5,7 +5,9 @@ Asistente personal para Android (10 o superior) que usa la API de Gemini.
 ## Qué hace
 
 - **Asistente**: chat con Gemini. La conversación se guarda en el teléfono.
-- **Voz**: habla y escucha la respuesta. Opcionalmente, se activa con «Oye James» u «Hola auto».
+- **Voz**: conversa hablando. Escucha, responde en voz alta y vuelve a escuchar, sin tocar la pantalla,
+  hasta que te despides («adiós», «eso es todo») o dejas de hablar. «Repite» lo dice otra vez.
+  Opcionalmente, empieza con «Oye James» u «Hola auto», también con la app fuera de la vista.
 - **Visión**: hace una captura de pantalla y responde preguntas sobre ella.
 - **Auto**: convierte una orden en pasos, que revisas antes de que se ejecuten en otras apps.
 - **Memoria**: datos que el asistente tiene en cuenta en el chat.
@@ -13,7 +15,7 @@ Asistente personal para Android (10 o superior) que usa la API de Gemini.
 
 ## Primeros pasos
 
-1. Instala el APK (pestaña *Actions* → última compilación → `AUTOIAJM-debug-apk`).
+1. Descarga `autoiajm.apk` de [Releases](../../releases/latest) en el celular y ábrelo.
 2. Consigue una clave en <https://aistudio.google.com/apikey>.
 3. En la app, abre **Ajustes**, pega la clave y pulsa **Guardar y probar**.
 4. Activa los permisos que necesites: Accesibilidad (Auto) y Superposición (burbuja y voz).
@@ -28,6 +30,14 @@ Requiere JDK 17 y el SDK de Android.
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
+
+## Publicación
+
+Cada cambio en `main` compila, firma y publica el APK en Releases. Las demás ramas se prueban en un
+celular simulado (`pruebas/`), con un Gemini y un micrófono de mentira, y no publican nada.
+
+El borrador de Releases «NO PUBLICAR - llave de firma del APK» guarda la llave. No lo publiques ni lo
+borres: sin ella, Android no acepta las actualizaciones y habría que desinstalar la app.
 
 ## Backend opcional
 
