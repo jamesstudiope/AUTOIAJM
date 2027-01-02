@@ -315,9 +315,15 @@ def probar():
     esperar("hace la tarea", lambda: "com.android.settings" in delante(), 15)
     time.sleep(8)
     volver()
-    se_ve("Mensaje enviado a María Prueba.")
-    se_ve("Tarea completada.")
+    shell("input swipe 500 1000 500 1800 400")
     foto("14-ordenes")
+    tocar("Volver")
+    se_ve("Tarea completada.")
+    tocar("Asistente")
+    foto("15-historial")
+    shell("input swipe 500 700 500 1300 400")
+    se_ve("Mensaje enviado a María Prueba.")
+    tocar("Volver")
 
     # Sin Gemini: se explica, no se cierra.
     servidor.shutdown()
