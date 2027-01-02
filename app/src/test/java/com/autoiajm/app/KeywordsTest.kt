@@ -18,6 +18,7 @@ class KeywordsTest {
         assertEquals("¿Qué hora es?", wakeCommand("Oye, James, ¿Qué hora es?"))
         assertEquals("cuéntame un chiste", wakeCommand("bueno hey jeims cuéntame un chiste"))
         assertEquals("ayuda", wakeCommand("AUTOIAJM ayuda"))
+        assertEquals("qué tal", wakeCommand("oye Jaime qué tal"))
     }
 
     @Test

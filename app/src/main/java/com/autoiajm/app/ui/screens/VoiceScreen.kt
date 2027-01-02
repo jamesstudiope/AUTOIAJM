@@ -12,19 +12,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.autoiajm.app.app
-import com.autoiajm.app.services.VoiceWakeController
-import com.autoiajm.app.services.VoiceWakeService
 import com.autoiajm.app.speech.Conversation.Step
 import com.autoiajm.app.ui.ChatViewModel
 import com.autoiajm.app.ui.components.ErrorText
+import com.autoiajm.app.ui.components.Hint
 import com.autoiajm.app.ui.components.ModuleScaffold
 import com.autoiajm.app.ui.components.Panel
 import com.autoiajm.app.ui.components.RobotFace
+import com.autoiajm.app.ui.components.WakePanel
 import com.autoiajm.app.ui.components.rememberPermissionRequest
 import com.autoiajm.app.ui.theme.*
 
@@ -37,24 +35,11 @@ fun VoiceScreen(chat: ChatViewModel, onBack: () -> Unit) {
     val speechState by app.speech.state.collectAsState()
     val messages by chat.messages.collectAsState()
     val talkRequested by app.talkRequested.collectAsState()
-    val wakeRunning by VoiceWakeService.running.collectAsState()
     var notice by remember { mutableStateOf<String?>(null) }
 
     val talk = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO) { granted ->
         notice = if (granted) null else "Falta el permiso de micrófono."
         if (granted) conversation.start()
-    }
-    val enableWake = rememberPermissionRequest(
-        Manifest.permission.RECORD_AUDIO,
-        includeNotifications = true
-    ) { granted ->
-        notice = when {
-            !granted -> "Falta el permiso de micrófono."
-            !app.speech.isRecognitionAvailable -> "Este teléfono no tiene un servicio de reconocimiento de voz."
-            !VoiceWakeController.start(context) -> "Android no permitió iniciar la escucha."
-            else -> null
-        }
-        app.preferences.wakeEnabled = notice == null
     }
     val toggle = { if (state.active) conversation.stop() else talk() }
 
@@ -117,35 +102,13 @@ fun VoiceScreen(chat: ChatViewModel, onBack: () -> Unit) {
                 }
             }
 
+            WakePanel()
+
             Panel {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Palabra clave", color = TextPrimary, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = wakeRunning,
-                        onCheckedChange = {
-                            if (it) {
-                                enableWake()
-                            } else {
-                                app.preferences.wakeEnabled = false
-                                VoiceWakeController.stop(context)
-                            }
-                        },
-                        modifier = Modifier.semantics { contentDescription = "Activar palabra clave" }
-                    )
-                }
-                Hint("«Oye James» u «Hola auto»: empiezo a conversar sin que toques el teléfono.")
+                Text("Mientras conversamos", color = TextPrimary)
                 Hint("«Repite»: lo digo otra vez.")
                 Hint("«Adiós» o «Eso es todo»: termino la charla.")
-                Hint(
-                    "La palabra clave mantiene el micrófono activo y gasta más batería. En algunos " +
-                        "teléfonos suena un aviso cada vez que se reinicia la escucha."
-                )
             }
         }
     }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Text(text, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
 }

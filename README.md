@@ -7,7 +7,8 @@ Asistente personal para Android (10 o superior) que usa la API de Gemini.
 - **Asistente**: chat con Gemini. La conversación se guarda en el teléfono.
 - **Voz**: conversa hablando. Escucha, responde en voz alta y vuelve a escuchar, sin tocar la pantalla,
   hasta que te despides («adiós», «eso es todo») o dejas de hablar. «Repite» lo dice otra vez.
-  Opcionalmente, empieza con «Oye James» u «Hola auto», también con la app fuera de la vista.
+  Opcionalmente, empieza con «Oye James» u «Hola auto», también con la app fuera de la vista o con
+  la pantalla apagada. Para eso hay que encender «Responder fuera de la app» en la pantalla Voz.
 - **Visión**: hace una captura de pantalla y responde preguntas sobre ella.
 - **Auto**: convierte una orden en pasos, que revisas antes de que se ejecuten en otras apps.
 - **Memoria**: datos que el asistente tiene en cuenta en el chat.

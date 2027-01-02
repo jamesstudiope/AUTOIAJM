@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -20,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import com.autoiajm.app.MainActivity
 import com.autoiajm.app.R
 import com.autoiajm.app.app
+import com.autoiajm.app.speech.SpeechController
 import com.autoiajm.app.speech.wakeCommand
 import com.autoiajm.app.ui.navigation.Routes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,8 @@ class VoiceWakeService : Service() {
     private var isListening = false
     private var isPausedByChat = false
     private var isDestroyed = false
+    private var failures = 0
+    private var wakeLock: PowerManager.WakeLock? = null
 
     /** Lo oído desde la palabra clave; null si todavía no se ha dicho. */
     private var heard: String? = null
@@ -45,6 +49,11 @@ class VoiceWakeService : Service() {
         }
         instance = this
         _running.value = true
+        _problem.value = null
+        // Sin esto, con la pantalla apagada el procesador se duerme y la escucha no se reinicia.
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "autoiajm:palabra-clave")
+            .apply { acquire() }
         mainHandler.post { initAndStartRecognizer() }
     }
 
@@ -116,6 +125,8 @@ class VoiceWakeService : Service() {
                 if (isPausedByChat || isDestroyed) return
                 isListening = false
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                works()
+                matches.firstOrNull()?.takeIf { it.isNotBlank() }?.let { _lastHeard.value = it }
                 heard = matches.firstNotNullOfOrNull(::wakeCommand) ?: heard
                 if (heard != null) startConversation() else scheduleRestart(delayMs = 450L)
             }
@@ -128,6 +139,7 @@ class VoiceWakeService : Service() {
                     return
                 }
 
+                if (error in SpeechController.SILENCE_ERRORS) works() else fails(error)
                 val delay = when (error) {
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1500L
                     SpeechRecognizer.ERROR_NO_MATCH,
@@ -153,11 +165,9 @@ class VoiceWakeService : Service() {
 
             override fun onPartialResults(partialResults: Bundle?) {
                 if (isPausedByChat || isDestroyed) return
-                val partial = partialResults
+                val command = partialResults
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
-                val command = wakeCommand(partial) ?: return
+                    ?.firstNotNullOfOrNull(::wakeCommand) ?: return
                 // Deja terminar la frase («Oye James, ¿qué tal?»), pero sin esperar para siempre.
                 if (heard == null) mainHandler.postDelayed(::startConversation, MAX_PHRASE_MS)
                 heard = command
@@ -167,6 +177,23 @@ class VoiceWakeService : Service() {
         })
 
         speechRecognizer = recognizer
+    }
+
+    private fun works() {
+        failures = 0
+        show(null)
+    }
+
+    /** Un fallo suelto es normal; si se repite, se explica en el aviso y en la pantalla de voz. */
+    private fun fails(error: Int) {
+        failures++
+        if (failures >= FAILURES_TO_WARN) show(SpeechController.describeError(error))
+    }
+
+    private fun show(problem: String?) {
+        if (_problem.value == problem) return
+        _problem.value = problem
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun startConversation() {
@@ -229,8 +256,8 @@ class VoiceWakeService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("AUTOIAJM escuchando")
-            .setContentText("Di «Oye James» u «Hola auto»")
+            .setContentTitle(if (_problem.value == null) "AUTOIAJM escuchando" else "AUTOIAJM no puede escuchar")
+            .setContentText(_problem.value ?: "Di «Oye James» u «Hola auto»")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -251,6 +278,7 @@ class VoiceWakeService : Service() {
         isDestroyed = true
         pauseMic()
         destroyRecognizer()
+        wakeLock?.release()
         if (instance === this) instance = null
         _running.value = false
         super.onDestroy()
@@ -261,6 +289,7 @@ class VoiceWakeService : Service() {
     companion object {
         private const val CHANNEL_ID = "autoiajm_voice_wake_channel"
         private const val NOTIFICATION_ID = 4041
+        private const val FAILURES_TO_WARN = 4
         private const val MAX_PHRASE_MS = 6_000L
         private const val REQUEST_STOP = 3
         private const val ACTION_STOP = "com.autoiajm.app.services.action.STOP"
@@ -268,6 +297,13 @@ class VoiceWakeService : Service() {
         private var instance: VoiceWakeService? = null
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
+
+        private val _problem = MutableStateFlow<String?>(null)
+        val problem: StateFlow<String?> = _problem
+
+        /** Solo en memoria: ayuda a saber si entiende la palabra clave. */
+        private val _lastHeard = MutableStateFlow("")
+        val lastHeard: StateFlow<String> = _lastHeard
 
         /** Llamar desde el hilo principal. */
         fun pause() {

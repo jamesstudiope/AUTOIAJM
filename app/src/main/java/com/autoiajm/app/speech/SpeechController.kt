@@ -216,26 +216,26 @@ class SpeechController(context: Context) {
     private fun Bundle?.bestMatch(): String =
         this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
-    private fun describeError(error: Int): String = when (error) {
-        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-            "No te he oído. Inténtalo otra vez."
-        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-            "El reconocimiento de voz necesita conexión a internet."
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Falta el permiso de micrófono."
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El micrófono está ocupado. Inténtalo en un momento."
-        else -> "Falló el reconocimiento de voz (código $error)."
-    }
+    companion object {
+        fun describeError(error: Int): String = when (error) {
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                "No te he oído. Inténtalo otra vez."
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                "El reconocimiento de voz necesita conexión a internet."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Falta el permiso de micrófono."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El micrófono está ocupado. Inténtalo en un momento."
+            else -> "Falló el reconocimiento de voz (código $error)."
+        }
 
-    private companion object {
-        const val LANGUAGE = "es-PE"
+        private const val LANGUAGE = "es-PE"
 
         /** Por orden de preferencia; casi ningún motor tiene una voz peruana. */
-        val VOICES = listOf(LANGUAGE, "es-US", "es-MX", "es-ES")
+        private val VOICES = listOf(LANGUAGE, "es-US", "es-MX", "es-ES")
 
         val SILENCE_ERRORS = setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 
         /** El reconocedor no llegó a escuchar; suele funcionar al volver a intentarlo. */
-        val CONNECTION_ERRORS = setOf(
+        private val CONNECTION_ERRORS = setOf(
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
             SpeechRecognizer.ERROR_CLIENT,
             SpeechRecognizer.ERROR_SERVER_DISCONNECTED

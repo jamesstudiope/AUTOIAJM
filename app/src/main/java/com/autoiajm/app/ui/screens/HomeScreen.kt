@@ -30,6 +30,7 @@ import com.autoiajm.app.services.VoiceWakeService
 import com.autoiajm.app.ui.ChatViewModel
 import com.autoiajm.app.ui.components.ChatPanel
 import com.autoiajm.app.ui.components.RobotFace
+import com.autoiajm.app.ui.components.rememberWakeStarter
 import com.autoiajm.app.ui.navigation.Routes
 import com.autoiajm.app.ui.theme.*
 
@@ -72,6 +73,14 @@ fun HomeScreen(
                 }
             }
 
+            if (!wakeRunning && apiKey.isNotBlank() && !WindowInsets.isImeVisible) {
+                // Se completa en la pantalla de voz, donde se ve qué más necesita el teléfono.
+                val startWake = rememberWakeStarter { onNavigate(Routes.VOICE) }
+                OutlinedButton(onClick = startWake, modifier = Modifier.fillMaxWidth()) {
+                    Text("Activar «Oye James» fuera de la app")
+                }
+            }
+
             ChatPanel(
                 chat = chat,
                 onOpenSettings = { onNavigate(Routes.SETTINGS) },
@@ -84,7 +93,7 @@ fun HomeScreen(
             ) {
                 StatusBadge(if (apiKey.isBlank()) "Sin clave" else "Clave guardada", Icons.Default.Key, apiKey.isNotBlank())
                 StatusBadge("Auto", Icons.Default.Bolt, accessibility != null)
-                StatusBadge("Palabra clave", Icons.Default.Mic, wakeRunning)
+                StatusBadge("Oye James", Icons.Default.Mic, wakeRunning)
             }
         }
     }

@@ -5,7 +5,9 @@ import com.autoiajm.app.automation.normalizeText
 private val GREETINGS = setOf("oye", "hey", "ey", "hola", "ok", "okay")
 
 /** «James» tal como puede escribirlo el reconocedor de voz en español. */
-private val NAMES = setOf("james", "jeims", "yeims", "jeyms", "jems", "auto")
+private val NAMES = setOf(
+    "james", "jeims", "yeims", "jeyms", "jeimes", "jems", "yems", "jams", "yames", "llames", "auto"
+)
 
 private val FAREWELLS = setOf(
     "adios", "chau", "chao", "hasta luego", "hasta manana", "nos vemos", "eso es todo", "nada mas",
@@ -37,6 +39,8 @@ fun wakeCommand(text: String): String? {
             clean[i] == "autoiajm" -> 1
             clean[i] == "auto" && next == "iajm" -> 2
             clean[i] in GREETINGS && next in NAMES -> 2
+            // A veces «James» se entiende como «Jaime», pero «hola, Jaime» suele ser para otra persona.
+            clean[i] == "oye" && next == "jaime" -> 2
             else -> continue
         }
         return words.drop(i + length).joinToString(" ")

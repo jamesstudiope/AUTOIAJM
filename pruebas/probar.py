@@ -25,6 +25,10 @@ def shell(orden):
 
 def foto(nombre):
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", texto=False))
+    import base64, io  # TEMPORAL
+    from PIL import Image  # TEMPORAL
+    im = Image.open(FOTOS / f"{nombre}.png").convert("RGB"); im.thumbnail((460, 1000)); b = io.BytesIO(); im.save(b, "JPEG", quality=70)  # TEMPORAL
+    print("FOTO", nombre, base64.b64encode(b.getvalue()).decode(), flush=True)  # TEMPORAL
 
 
 def pantalla():
@@ -193,7 +197,15 @@ def probar():
     x1, y1, x2, y2 = se_ve("Activar palabra clave")
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(2)
+    for _ in range(4):
+        if buscar("Permitir en segundo plano"):
+            break
+        shell("input swipe 500 1700 500 1100 400")
+        time.sleep(1)
     foto("07-palabra-clave")
+    tocar("Permitir en segundo plano")
+    tocar(r"^allow$", exacto=False)
+    esperar("Android no la apagará", lambda: APP in shell("dumpsys deviceidle whitelist"), 10)
     shell("input keyevent HOME")
     decir("esto no es contigo")
     conversar("Oye James, qué tal tu día", "qué tal tu día")
@@ -210,6 +222,17 @@ def probar():
     decir("adiós")
     time.sleep(6)
 
+    # Pantalla apagada y con el ahorro de energía de Android al máximo.
+    shell("dumpsys battery unplug; input keyevent SLEEP")
+    time.sleep(3)
+    print(shell("dumpsys deviceidle force-idle"))
+    conversar("oye james sigues despierto", "sigues despierto")
+    conversar("con la pantalla apagada")
+    decir("adiós")
+    time.sleep(6)
+    shell("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent WAKEUP; wm dismiss-keyguard")
+    time.sleep(2)
+
     # Con permiso para mostrarse encima, además abre la pantalla.
     shell(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
     shell("input keyevent HOME")
@@ -219,6 +242,10 @@ def probar():
     se_ve("Terminar")
     decir("eso es todo")
     se_ve("Toca y conversamos")
+    decir("hay mucha bulla")
+    shell("input swipe 500 1700 500 1100 400")
+    se_ve("«hay mucha bulla»", exacto=False)
+    foto("09-lo-que-oye")
 
     # Visión: captura la pantalla y pregunta por ella.
     tocar("Volver")
@@ -228,13 +255,13 @@ def probar():
         aviso = buscar(r"^(start now|start|next|share screen)$", exacto=False)
         if not aviso:
             break
-        foto("09-permiso")
+        foto("10-permiso")
         shell(f"input tap {(aviso[0] + aviso[2]) // 2} {(aviso[1] + aviso[3]) // 2}")
         time.sleep(2)
     se_ve("Captura de pantalla", segundos=40)
     tocar("Analizar")
     se_ve("Veo una imagen de prueba.")
-    foto("10-vision")
+    foto("11-vision")
     tocar("Volver")
 
     # Auto: abre otra app con el servicio de accesibilidad.
@@ -258,7 +285,7 @@ def probar():
     servidor.server_close()
     enviar("hola otra vez")
     se_ve("No se pudo conectar con Gemini", exacto=False)
-    foto("11-sin-conexion")
+    foto("12-sin-conexion")
     assert "FATAL" not in shell("logcat -d -b crash"), shell("logcat -d -b crash")[-3000:]
     print("TODO BIEN")
 
